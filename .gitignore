@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Herramientas y prueba
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Entorno / IDE
+.env
+.vscode/
+.idea/
+.DS_Store
+
+# Resultados generados (los directorios se conservan con .gitkeep).
+# Los fixtures sinteticos de fixtures/ SI se versionan.
+results/validation/*
+!results/validation/.gitkeep
+results/experiments/*
+!results/experiments/.gitkeep
+!results/experiments/synthetic/
+!results/experiments/real/
+results/experiments/synthetic/*
+!results/experiments/synthetic/.gitkeep
+results/experiments/real/*
+!results/experiments/real/.gitkeep
+results/analysis/*
+!results/analysis/.gitkeep
+
+# Salidas graficas heredadas de la segunda entrega
+*.gif
+cuadricula_3d.png
+temperaturas.png
+evolucion.png

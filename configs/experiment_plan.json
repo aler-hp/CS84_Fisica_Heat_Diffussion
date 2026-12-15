@@ -1,0 +1,64 @@
+{
+    "schema_version": "1.0",
+    "experiment_id": "factorial",
+    "description": "Plan maestro del diseno factorial 2x2x...: caso base + 4 densidades x 3 distribuciones. Total: 45 configuraciones individuales en 13 escenarios (1 base + 12 combinaciones densidad/distribucion).",
+    "base": {
+        "schema_version": "1.0",
+        "experiment_id": "factorial",
+        "domain": {
+            "domain_size": [0.025, 0.025, 0.025],
+            "grid_shape": [25, 25, 25]
+        },
+        "physics": {
+            "material": "copper",
+            "diffusivity": 0.00011625,
+            "boundary_condition": "adiabatic"
+        },
+        "simulation": {
+            "dt": 0.001,
+            "max_time": 2.0,
+            "stop_on_homogenization": false
+        },
+        "initial_conditions": {
+            "type": "central_hot_region",
+            "ambient_temperature": 20.0,
+            "hot_temperature": 80.0,
+            "hot_region_size": [0.005, 0.005, 0.005]
+        },
+        "obstacles": {
+            "protect_hot_region": true
+        },
+        "evaluation": {
+            "homogenization_threshold": 0.01,
+            "temperature_range_threshold": 0.5,
+            "metric_interval_steps": 1,
+            "snapshot_interval_steps": 50,
+            "effective_diffusivity_fit_window": null
+        }
+    },
+    "design": {
+        "baseline": {
+            "enabled": true,
+            "run_id": "baseline",
+            "experiment_id": "baseline"
+        },
+        "densities": [0.05, 0.10, 0.20, 0.30],
+        "distributions": [
+            {
+                "name": "random",
+                "repetitions": 5,
+                "seeds": [42, 43, 44, 45, 46]
+            },
+            {
+                "name": "ordered",
+                "repetitions": 1,
+                "seeds": [null]
+            },
+            {
+                "name": "grouped",
+                "repetitions": 5,
+                "seeds": [42, 43, 44, 45, 46]
+            }
+        ]
+    }
+}

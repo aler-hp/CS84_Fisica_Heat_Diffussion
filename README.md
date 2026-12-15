@@ -1,0 +1,298 @@
+# Heat Diffusion Modular — Simulación de difusión térmica 3D con obstáculos
+
+## 1. Objetivo del proyecto
+
+Desarrollar, en el marco de Física Computacional, una simulación modular de
+difusión térmica mediante autómatas celulares tridimensionales en medios con
+obstáculos aislantes. El proyecto separa el simulador (I1), la validación
+matemático-numérica (I2), las métricas y el diseño experimental (I3), la
+ejecución/visualización (I4) y el análisis estadístico (I5), con interfaces y
+datos de prueba acordados para permitir trabajo paralelo y asíncrono.
+
+## 2. Estado de la implementación inicial
+
+Este repositorio es la **infraestructura base**. No contiene todavía la
+solución completa de las tareas de los cinco integrantes.
+
+| Componente | Estado en el repositorio base |
+|---|---|
+| `src/simulation` (I1) | Núcleo vectorizado de la segunda entrega reutilizado para el caso sin obstáculos (`HeatSimulator`, `central_hot_region`, getters, `reset`). **Pendiente I1:** actualización con celdas bloqueadas, generación de obstáculos (`random`, `ordered`, `grouped`) y pruebas físicas ampliadas. |
+| `src/validation` (I2) | `validate_config` provisional (estructura, celdas cúbicas, estabilidad y reglas básicas). **Pendiente I2:** solución analítica, RMSE, conservación de energía, límites térmicos, aislamiento de obstáculos y convergencia. |
+| `src/metrics` (I3) | Plantillas con firmas y `NotImplementedError`. **Pendiente I3:** métricas espaciales/temporales, `MetricsTracker` y difusividad efectiva por ventana de ajuste. |
+| `src/experimentation` (I4) | `expand_experiment_plan` (45 configuraciones), orquestador `run_experiment`/`run_experiment_batch`, exportador CSV/JSON/NPZ y `app.py`/`gui.launch` con mensaje de plantilla pendiente. **Pendiente I4:** visualización, GUI definitiva y pruebas con componentes reales. |
+| `src/analysis` (I5) | `load_results` para resultados reales o sintéticos. **Pendiente I5:** estadísticas, tablas y gráficas comparativas. |
+| `fixtures/` | Datos **sintéticos** reproducibles, mocks de I1/I2/I3 y 45 ejecuciones sintéticas coherentes. |
+| `notebooks/` | Cinco notebooks iniciales válidos con ejemplos mínimos y secciones TODO. |
+
+El código original de la segunda entrega (`simulacion_difusion.py`) se conserva
+en la raíz como referencia histórica; el núcleo numérico sin obstáculos fue
+reutilizado en `src/simulation/simulator.py`.
+
+## 3. Modelo físico utilizado
+
+- Campo térmico `T`: `numpy.ndarray` tridimensional `float64` en °C.
+- Máscara de obstáculos `mask`: `numpy.ndarray` booleano de la misma forma;
+  `True` = celda bloqueada, `False` = celda libre. Las temperaturas en celdas
+  bloqueadas no tienen significado físico.
+- Unidades: temperatura °C, distancia m, tiempo s, difusividad m²/s.
+- Actualización síncrona, seis vecinos ortogonales, fronteras externas
+  adiabáticas, obstáculos perfectamente aislantes, sin fuentes continuas.
+- Regla de actualización explícita con intercambio térmico **solo entre celdas
+  libres vecinas**.
+- Condición de estabilidad: `r = D · dt / dx² <= 1/6`.
+- Dominio inicial: cobre, `0.025 m` de lado, malla `25³`, `dx = 0.001 m`,
+  `dt = 0.001 s`, `D = 0.00011625 m²/s`, ambiente `20 °C`, región caliente
+  central `0.005³ m` a `80 °C`, `t_max = 2 s`.
+- Umbrales iniciales: varianza `0.01 K²`, rango térmico `0.5 °C`; métricas
+  cada iteración, snapshots cada 50 iteraciones.
+- Generación reproducible de obstáculos con semilla; la región caliente inicial
+  se protege cuando `protect_hot_region = true`.
+
+Especificación completa: [`contracts/model_spec.md`](contracts/model_spec.md).
+
+## 4. Estructura del repositorio
+
+```text
+heat-diffusion/
+├── README.md                 # este archivo
+├── AGENTS.md                 # guía breve para agentes de programación
+├── pyproject.toml            # empaquetado e instalación editable
+├── requirements.txt
+├── .gitignore
+├── .gitattributes            # normalización de finales de línea
+├── app.py                    # punto de entrada de la GUI (plantilla pendiente)
+├── simulacion_difusion.py    # código original de la segunda entrega (referencia)
+├── src/
+│   ├── simulation/           # I1: HeatSimulator, obstáculos, condiciones iniciales
+│   ├── validation/           # I2: validate_config, analítica, verificación, convergencia
+│   ├── metrics/              # I3: métricas espaciales, temporales y tracker
+│   ├── experimentation/      # I4: runner, exporter, visualization, gui
+│   └── analysis/             # I5: load_results, statistics, plots, tables
+├── contracts/                # especificaciones e interfaces (fuente de verdad)
+├── configs/                  # baseline, pilot, experiment_plan, validation
+├── fixtures/                 # datos sintéticos, generador y mocks
+├── notebooks/                # 5 notebooks iniciales
+├── tests/                    # pruebas de infraestructura e integración
+└── results/                  # validation/, experiments/{synthetic,real}/, analysis/
+```
+
+Cada paquete de `src/` incluye un `README.md` autónomo dirigido a su
+responsable.
+
+## 5. Responsabilidades de I1 a I5
+
+| Integrante | Módulo | Responsabilidad principal |
+|---|---|---|
+| **I1** | `src/simulation/` | Extender el simulador de la segunda entrega con obstáculos aislantes y distribuciones `random`, `ordered`, `grouped`; actualización incremental, condiciones iniciales/máscaras personalizadas, reset exacto y getters seguros. |
+| **I2** | `src/validation/` | Validar el simulador de I1: `validate_config`, solución analítica, RMSE, estabilidad, conservación de energía, límites térmicos, aislamiento de obstáculos y convergencia espacial/temporal. No crea un segundo simulador. |
+| **I3** | `src/metrics/` | Implementar métricas sobre celdas libres, criterios de homogenización, difusividad efectiva mediante ventana de ajuste válida, `MetricsTracker` incremental y mantener el diseño experimental de 45 ejecuciones. |
+| **I4** | `src/experimentation/` | Expandir el plan, ejecutar simulaciones con I1+I2+I3, exportar CSV/JSON/NPZ, desarrollar visualización dinámica y GUI definitiva, y mantener `app.py`. |
+| **I5** | `src/analysis/` | Cargar resultados, calcular estadísticas descriptivas, generar tablas y gráficas comparativas e interpretar resultados sin confundir repeticiones con muestras temporales. |
+
+## 6. Dependencias entre componentes
+
+```mermaid
+flowchart TD
+    CFG["Configuración JSON"] --> VAL["I2: Validación de parámetros"]
+    VAL --> SIM["I1: Simulador térmico"]
+    SIM --> MET["I3: Registro de métricas"]
+    MET --> EXP["I4: Experimentación y visualización"]
+    EXP --> OUT["Resultados CSV / NPZ / JSON"]
+    OUT --> ANA["I5: Análisis estadístico"]
+
+    VAL -. "pruebas sobre el simulador de I1" .-> SIM
+    SIM -. "implementación validada" .-> VAL
+    SYN["Campos térmicos sintéticos (fixtures)"] -. "trabajo independiente" .-> MET
+    MOCK["Mocks explícitos (fixtures/)"] -. "flujo provisional" .-> EXP
+```
+
+- **I2 depende de I1** para ejecutar sus pruebas, pero puede avanzar con su
+  solución analítica y validación de configuraciones desde el inicio.
+- **I3 es independiente** de I1/I2: puede implementar y probar sus métricas con
+  los campos sintéticos de `fixtures/sample_fields.npz` y el `MetricsTracker`
+  con un mock de simulador.
+- **I4 integra** I2 (validación), I1 (simulador) e I3 (métricas), pero dispone
+  de mocks explícitos para probar ejecución y exportación sin esperar a que
+  terminen los demás.
+- **I5 solo depende del contrato de salida**, no de los módulos de I1–I4; puede
+  trabajar con `fixtures/sample_*.csv` y luego cambiar a resultados reales sin
+  modificar su código.
+
+No existen dependencias circulares: `analysis` no importa módulos de
+simulación; `simulation` no importa validación, métricas ni visualización.
+
+## 7. Instalación local
+
+Requisitos: Python 3.10 o superior.
+
+```bash
+python -m venv .venv
+# Windows (PowerShell): .\.venv\Scripts\Activate.ps1
+# Linux/macOS: source .venv/bin/activate
+python -m pip install -e ".[dev]"     # incluye Pytest y Jupyter para notebooks
+# Alternativa: python -m pip install -e . && python -m pip install -r requirements.txt
+```
+
+Verificar la instalación:
+
+```bash
+python -c "import simulation, validation, metrics, experimentation, analysis; print('OK')"
+python fixtures/generate_fixtures.py
+python -m pytest
+python app.py
+```
+
+## 8. Ejecución desde Google Colab
+
+1. Subir o clonar el repositorio en Colab (o montar Google Drive con la
+   carpeta del proyecto) y entrar en la carpeta raíz.
+2. Instalar el proyecto en modo editable:
+
+   ```python
+   %pip install -e .
+   ```
+
+3. Si se ejecuta desde una carpeta distinta, añadir `src/` al `sys.path`:
+
+   ```python
+   import sys
+   sys.path.insert(0, "/content/heat-diffusion/src")
+   ```
+
+4. Los notebooks de `notebooks/` incluyen una celda de instalación con
+   instrucciones para local y Colab y localizan la raíz del repositorio.
+5. Para regenerar fixtures en Colab: `!python fixtures/generate_fixtures.py`.
+
+## 9. Uso de datos sintéticos
+
+- Todo lo generado por `fixtures/generate_fixtures.py` y por los mocks en
+  `fixtures/` es **sintético** y sirve solo para pruebas de infraestructura,
+  contratos y flujo provisional.
+- Los mocks **no** resuelven la ecuación de difusión ni implementan las
+  métricas reales; no deben usarse para justificar conclusiones científicas.
+- Los mocks se seleccionan de forma explícita pasándolos a `run_experiment`;
+  nunca se mezclan silenciosamente con la implementación definitiva.
+- Los resultados exportados con `origin="synthetic"` quedan marcados en
+  `metadata.json` y deben almacenarse en un directorio separado de los reales.
+- Para sustituir fixtures por resultados reales en I5 basta apuntar
+  `analysis.load_results` a un directorio con `summary.csv`, `timeseries.csv`,
+  `configurations.json` y `metadata.json`; el código de carga es el mismo.
+
+## 10. Ejecución de pruebas
+
+```bash
+python -m pytest
+```
+
+`python -m pytest` funciona siempre que el intérprete tenga Pytest instalado,
+incluso si el directorio de scripts del usuario no está en el `PATH`.
+
+Las pruebas de funcionalidades pendientes están marcadas con
+`@pytest.mark.xfail(strict=True, raises=NotImplementedError, ...)`; cuando el
+integrante correspondiente implemente la funcionalidad, esas pruebas pasarán a
+`XPASS` (fallo estricto) y deberán convertirse en pruebas normales. No hay
+pruebas que simulen validar funcionalidades inexistentes.
+
+## 11. Flujo de experimentación
+
+1. Cargar `configs/experiment_plan.json`.
+2. `configs = expand_experiment_plan(plan)` → 45 configuraciones individuales.
+3. Ejecutar con componentes reales (cuando I1–I3 estén listos) o con mocks
+   explícitos para probar el flujo:
+
+   ```python
+   import json, sys
+   from pathlib import Path
+   sys.path.insert(0, "fixtures")
+   from experimentation import (
+       expand_experiment_plan, run_experiment, run_experiment_batch, export_results,
+   )
+   from mock_simulator import MockHeatSimulator
+   from mock_metrics import MockMetricsTracker
+   from mock_validation import mock_validate_config
+
+   plan = json.loads(Path("configs/experiment_plan.json").read_text())
+   configs = expand_experiment_plan(plan)
+   print(len(configs), len({c["run_id"] for c in configs}))  # 45 45
+
+   pilot = json.loads(Path("configs/pilot.json").read_text())
+   result = run_experiment(
+       pilot,
+       simulator_cls=MockHeatSimulator,
+       tracker_cls=MockMetricsTracker,
+       validate_fn=mock_validate_config,
+   )
+   export_results(result, "results/experiments/synthetic/demo", origin="synthetic")
+   ```
+
+4. Con componentes reales se omiten los tres argumentos de inyección:
+
+   ```python
+   results = run_experiment_batch(plan)  # usa I2, I1 e I3 reales
+   export_results(results, "results/experiments/real/factorial", origin="experimental")
+   ```
+
+5. `export_results` escribe `summary.csv`, `timeseries.csv`,
+   `configurations.json`, `metadata.json` y `snapshots/<run_id>.npz` según
+   `contracts/output_spec.md`.
+
+Las 45 simulaciones físicas definitivas **no** se ejecutan en esta etapa.
+
+## 12. Flujo de análisis
+
+```python
+from analysis import load_results
+
+# Datos sinteticos de prueba (fixtures):
+data = load_results("fixtures")
+# Datos reales exportados por I4 (mismo codigo):
+# data = load_results("results/experiments/real/factorial")
+
+summary = data["summary"]
+timeseries = data["timeseries"]
+```
+
+- `summary` tiene una fila por ejecución; `timeseries` una fila por instante
+  registrado. La relación se establece por `run_id`.
+- Las muestras temporales de una misma simulación **no** son repeticiones
+  independientes.
+- Las configuraciones `ordered` son deterministas: una sola ejecución no
+  permite estimar variabilidad estadística.
+- Las columnas faltantes (`homogenization_time`, `effective_diffusivity`, ...)
+  se leen como `NaN` y se excluyen de los cálculos correspondientes.
+- Las funciones `calculate_statistics`, `generate_comparison_tables` y
+  `generate_comparison_plots` están pendientes de implementación por I5.
+
+## 13. Ejecución futura de la GUI
+
+```bash
+python app.py
+```
+
+Actualmente `app.py` llama a `experimentation.gui.launch()`, que muestra un
+mensaje indicando que la GUI es una plantilla pendiente y no abre ventana. La
+GUI definitiva (I4) deberá permitir seleccionar densidad y distribución,
+iniciar/pausar/reiniciar, avanzar incrementalmente, visualizar el campo
+térmico, mostrar métricas instantáneas y controlar la velocidad de
+reproducción. No se impone biblioteca gráfica en esta etapa y la GUI **no** es
+necesaria para ejecutar las 45 simulaciones por lotes.
+
+## 14. Convenciones de desarrollo colaborativo
+
+- Leer `contracts/` y el `README.md` del módulo antes de modificar código.
+- No cambiar interfaces públicas, nombres de columnas ni unidades sin
+  actualizar los contratos y avisar al equipo.
+- No modificar módulos de otros integrantes sin justificación; si se requiere
+  un cambio de interfaz, acordarlo y documentarlo.
+- Usar anotaciones de tipos y docstrings; marcar lo pendiente con `TODO` y
+  `NotImplementedError`; no dejar código a medias silencioso.
+- Mantener mocks y fixtures separados de la implementación real; no importar
+  `fixtures/` desde `src/`.
+- No introducir dependencias circulares ni bibliotecas no acordadas.
+- No usar datos sintéticos como evidencia de validez física.
+- Ejecutar `pytest` antes de integrar cambios y actualizar las pruebas `xfail`
+  cuando se implemente la funcionalidad correspondiente.
+- Ramas/PR pequeñas por módulo, con descripción de cambios y contratos
+  afectados. No hacer commits ni publicar en remoto sin autorización.
+
+Guía breve para agentes: [`AGENTS.md`](AGENTS.md).

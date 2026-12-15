@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "heat-diffusion"
+version = "0.1.0"
+description = "Simulacion de difusion termica 3D con obstaculos (repositorio base modular)"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Equipo de Fisica Computacional" }
+]
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=1.5",
+    "matplotlib>=3.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "jupyter>=1.0",
+    "nbformat>=5.0",
+    "nbclient>=0.9",
+    "ipykernel>=6.0",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

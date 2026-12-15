@@ -1,0 +1,198 @@
+{
+    "schema_version": "1.0",
+    "description": "Configuraciones iniciales para validacion (I2). El horizonte y los pasos temporales son una propuesta inicial sujeta a la validacion de I2. Las pruebas de validacion no forman parte de las 45 ejecuciones experimentales.",
+    "configs": {
+        "stable": {
+            "schema_version": "1.0",
+            "experiment_id": "validation",
+            "run_id": "validation_stable",
+            "domain": {
+                "domain_size": [0.025, 0.025, 0.025],
+                "grid_shape": [25, 25, 25]
+            },
+            "physics": {
+                "material": "copper",
+                "diffusivity": 0.00011625,
+                "boundary_condition": "adiabatic"
+            },
+            "simulation": {
+                "dt": 0.001,
+                "max_time": 0.05,
+                "stop_on_homogenization": false
+            },
+            "initial_conditions": {
+                "type": "central_hot_region",
+                "ambient_temperature": 20.0,
+                "hot_temperature": 80.0,
+                "hot_region_size": [0.005, 0.005, 0.005]
+            },
+            "obstacles": {
+                "distribution": "none",
+                "density": 0.0,
+                "seed": null,
+                "protect_hot_region": true
+            },
+            "evaluation": {
+                "homogenization_threshold": 0.01,
+                "temperature_range_threshold": 0.5,
+                "metric_interval_steps": 1,
+                "snapshot_interval_steps": 10,
+                "effective_diffusivity_fit_window": null
+            }
+        },
+        "unstable": {
+            "schema_version": "1.0",
+            "experiment_id": "validation",
+            "run_id": "validation_unstable",
+            "domain": {
+                "domain_size": [0.025, 0.025, 0.025],
+                "grid_shape": [25, 25, 25]
+            },
+            "physics": {
+                "material": "copper",
+                "diffusivity": 0.00011625,
+                "boundary_condition": "adiabatic"
+            },
+            "simulation": {
+                "dt": 0.002,
+                "max_time": 0.05,
+                "stop_on_homogenization": false
+            },
+            "initial_conditions": {
+                "type": "central_hot_region",
+                "ambient_temperature": 20.0,
+                "hot_temperature": 80.0,
+                "hot_region_size": [0.005, 0.005, 0.005]
+            },
+            "obstacles": {
+                "distribution": "none",
+                "density": 0.0,
+                "seed": null,
+                "protect_hot_region": true
+            },
+            "evaluation": {
+                "homogenization_threshold": 0.01,
+                "temperature_range_threshold": 0.5,
+                "metric_interval_steps": 1,
+                "snapshot_interval_steps": 10,
+                "effective_diffusivity_fit_window": null
+            }
+        },
+        "convergence": [
+            {
+                "schema_version": "1.0",
+                "experiment_id": "validation_convergence",
+                "run_id": "convergence_25",
+                "domain": {
+                    "domain_size": [0.025, 0.025, 0.025],
+                    "grid_shape": [25, 25, 25]
+                },
+                "physics": {
+                    "material": "copper",
+                    "diffusivity": 0.00011625,
+                    "boundary_condition": "adiabatic"
+                },
+                "simulation": {
+                    "dt": 0.001,
+                    "max_time": 0.01,
+                    "stop_on_homogenization": false
+                },
+                "initial_conditions": {
+                    "type": "central_hot_region",
+                    "ambient_temperature": 20.0,
+                    "hot_temperature": 80.0,
+                    "hot_region_size": [0.005, 0.005, 0.005]
+                },
+                "obstacles": {
+                    "distribution": "none",
+                    "density": 0.0,
+                    "seed": null,
+                    "protect_hot_region": true
+                },
+                "evaluation": {
+                    "homogenization_threshold": 0.01,
+                    "temperature_range_threshold": 0.5,
+                    "metric_interval_steps": 1,
+                    "snapshot_interval_steps": 5,
+                    "effective_diffusivity_fit_window": null
+                }
+            },
+            {
+                "schema_version": "1.0",
+                "experiment_id": "validation_convergence",
+                "run_id": "convergence_50",
+                "domain": {
+                    "domain_size": [0.025, 0.025, 0.025],
+                    "grid_shape": [50, 50, 50]
+                },
+                "physics": {
+                    "material": "copper",
+                    "diffusivity": 0.00011625,
+                    "boundary_condition": "adiabatic"
+                },
+                "simulation": {
+                    "dt": 0.00025,
+                    "max_time": 0.01,
+                    "stop_on_homogenization": false
+                },
+                "initial_conditions": {
+                    "type": "central_hot_region",
+                    "ambient_temperature": 20.0,
+                    "hot_temperature": 80.0,
+                    "hot_region_size": [0.005, 0.005, 0.005]
+                },
+                "obstacles": {
+                    "distribution": "none",
+                    "density": 0.0,
+                    "seed": null,
+                    "protect_hot_region": true
+                },
+                "evaluation": {
+                    "homogenization_threshold": 0.01,
+                    "temperature_range_threshold": 0.5,
+                    "metric_interval_steps": 1,
+                    "snapshot_interval_steps": 10,
+                    "effective_diffusivity_fit_window": null
+                }
+            },
+            {
+                "schema_version": "1.0",
+                "experiment_id": "validation_convergence",
+                "run_id": "convergence_100",
+                "domain": {
+                    "domain_size": [0.025, 0.025, 0.025],
+                    "grid_shape": [100, 100, 100]
+                },
+                "physics": {
+                    "material": "copper",
+                    "diffusivity": 0.00011625,
+                    "boundary_condition": "adiabatic"
+                },
+                "simulation": {
+                    "dt": 0.0000625,
+                    "max_time": 0.01,
+                    "stop_on_homogenization": false
+                },
+                "initial_conditions": {
+                    "type": "central_hot_region",
+                    "ambient_temperature": 20.0,
+                    "hot_temperature": 80.0,
+                    "hot_region_size": [0.005, 0.005, 0.005]
+                },
+                "obstacles": {
+                    "distribution": "none",
+                    "density": 0.0,
+                    "seed": null,
+                    "protect_hot_region": true
+                },
+                "evaluation": {
+                    "homogenization_threshold": 0.01,
+                    "temperature_range_threshold": 0.5,
+                    "metric_interval_steps": 1,
+                    "snapshot_interval_steps": 20,
+                    "effective_diffusivity_fit_window": null
+                }
+            }
+        ]
+    }
+}

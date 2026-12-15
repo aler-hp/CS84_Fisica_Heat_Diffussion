@@ -1,0 +1,331 @@
+# Interfaces públicas
+
+Las firmas siguientes son el acuerdo entre integrantes. Se indican las
+anotaciones de tipos esperadas y el estado en el repositorio base. Los módulos
+pueden reorganizar su implementación interna siempre que respeten estas firmas.
+
+Notación: `Array3D = numpy.ndarray` tridimensional. `Config = dict` con la
+estructura de `contracts/input_example.json`.
+
+## 1. Configuración JSON (`Config`)
+
+Claves y tipos:
+
+```text
+schema_version: str ("1.0")
+experiment_id: str
+run_id: str
+domain: {domain_size: [float, float, float] m,
+         grid_shape: [int, int, int]}
+physics: {material: str, diffusivity: float (m²/s),
+          boundary_condition: str ("adiabatic")}
+simulation: {dt: float (s), max_time: float (s),
+             stop_on_homogenization: bool}
+initial_conditions: {type: str ("central_hot_region"),
+                     ambient_temperature: float (°C),
+                     hot_temperature: float (°C),
+                     hot_region_size: [float, float, float] m}
+obstacles: {distribution: str ("none" | "random" | "ordered" | "grouped"),
+            density: float (fracción [0, 1]),
+            seed: int | null,
+            protect_hot_region: bool}
+evaluation: {homogenization_threshold: float (K²),
+             temperature_range_threshold: float (°C),
+             metric_interval_steps: int,
+             snapshot_interval_steps: int | null,
+             effective_diffusivity_fit_window: [float, float] | null}
+```
+
+`dx` se deriva como `domain_size[i] / grid_shape[i]`; las celdas deben ser
+cúbicas. Ejemplo canónico: `contracts/input_example.json`.
+
+## 2. I1 — Simulador (`simulation`)
+
+### `HeatSimulator` (`src/simulation/simulator.py`)
+
+```python
+class HeatSimulator:
+    def __init__(
+        self,
+        initial_temperature: np.ndarray,
+        mask: np.ndarray,
+        dx: float,
+        dt: float,
+        D: float,
+    ) -> None: ...
+
+    @classmethod
+    def from_config(cls, config: Mapping[str, Any]) -> "HeatSimulator": ...
+
+    def step(self, n: int = 1) -> None: ...
+
+    def get_temperature(self) -> np.ndarray: ...
+
+    def get_obstacles(self) -> np.ndarray: ...
+
+    def get_time(self) -> float: ...
+
+    def reset(self) -> None: ...
+```
+
+Contrato:
+
+| Miembro | Entrada | Salida / efecto | Errores |
+|---|---|---|---|
+| `__init__` | Campo inicial `float64` 3D (°C), máscara booleana 3D, `dx` (m), `dt` (s), `D` (m²/s) | Inicializa estado; copia las entradas; `get_time() == 0.0` | `ValueError` formas/parámetros inválidos o `r > 1/6`; `TypeError` si `mask` no es booleana |
+| `from_config` | `Config` | Instancia con condición inicial y máscara generada | `ValueError` dominio no cúbico/tipo no soportado; `NotImplementedError` obstáculos (pendiente I1) |
+| `step(n=1)` | `n` entero `>= 0` | Avanza `n` pasos síncronos; `get_time()` aumenta `n·dt` | `TypeError`/`ValueError`; `NotImplementedError` si hay celdas bloqueadas (pendiente I1) |
+| `get_temperature()` | — | Copia `float64` 3D del campo actual (°C) | — |
+| `get_obstacles()` | — | Copia booleana 3D de la máscara (`True` = bloqueada) | — |
+| `get_time()` | — | `float` en segundos | — |
+| `reset()` | — | Restaura campo, máscara, tiempo e iteración iniciales exactamente | — |
+
+Requisitos: actualización síncrona, seis vecinos, fronteras adiabáticas,
+obstáculos aislantes, reproducibilidad con semilla, sin lógica de
+visualización/estadística/exportación. Estado en el repositorio base:
+constructor, `from_config` sin obstáculos, `step` sin obstáculos, getters y
+`reset` implementados; obstáculos pendientes.
+
+### `update_temperature(temperature, mask, r) -> np.ndarray`
+
+Auxiliar de actualización de un paso. Retorna un campo nuevo actualizado.
+`NotImplementedError` si `mask` contiene celdas bloqueadas (pendiente I1).
+
+### `generate_obstacles` (`src/simulation/obstacles.py`)
+
+```python
+def generate_obstacles(
+    shape: Sequence[int],
+    density: float,
+    distribution: str,
+    seed: int | None = None,
+    protected_region: np.ndarray | None = None,
+) -> np.ndarray: ...
+```
+
+- `shape`: `(nx, ny, nz)`.
+- `density`: fracción en `[0, 1]`.
+- `distribution`: `"random"`, `"ordered"` o `"grouped"`.
+- `seed`: entero para distribuciones estocásticas; ignorada por `"ordered"`.
+- `protected_region`: máscara booleana opcional de forma `shape`; las celdas
+  `True` permanecen libres.
+- Retorna máscara booleana `shape`. Estado base: plantilla (`NotImplementedError`).
+
+### `central_hot_region(shape, dx, ambient, hot, region_size) -> np.ndarray`
+
+- `shape`: `(nx, ny, nz)`; `dx` en m; `ambient`, `hot` en °C; `region_size`
+  `(lx, ly, lz)` en m.
+- Retorna campo `float64` con región caliente cúbica centrada.
+- Estado base: implementado (reutilizado de la segunda entrega).
+- Auxiliar adicional: `uniform_field(shape, temperature) -> np.ndarray`.
+
+## 3. I2 — Validación (`validation`)
+
+### `validate_config(config) -> dict` (`verification.py`)
+
+Retorna `{"valid": bool, "errors": list[str], "warnings": list[str],
+"derived_parameters": {"dx": float, "dy": float, "dz": float, "r": float}}`.
+Nunca lanza excepciones por contenido inválido. Estado base: implementación
+provisional básica; I2 la amplía según `contracts/validation_spec.md`.
+
+### `analytical_solution` (`analytical.py`)
+
+```python
+def analytical_solution(
+    grid_shape: Sequence[int],
+    domain_size: Sequence[float],
+    diffusivity: float,
+    times: Sequence[float] | np.ndarray,
+    modes: Sequence[tuple[int, int, int]],
+    coefficients: Sequence[float],
+    ambient_temperature: float = 0.0,
+) -> np.ndarray: ...
+```
+
+Retorna `(len(times), nx, ny, nz)` `float64` con la expansión de modos coseno
+(ver `validation_spec.md`). Estado base: plantilla pendiente.
+
+### `calculate_rmse(numerical, analytical, mask=None) -> float`
+
+RMSE sobre celdas libres (`mask == False`) si se proporciona máscara. Estado
+base: plantilla pendiente.
+
+### `check_energy_conservation(initial_temperature, final_temperature, mask=None, rtol=1e-10, atol=1e-8) -> dict`
+
+Retorna `{"passed", "initial_sum", "final_sum", "absolute_error",
+"relative_error", "tolerance", "message"}`. Pendiente I2.
+
+### `check_temperature_bounds(temperature, initial_min, initial_max, mask=None, atol=1e-9) -> dict`
+
+Retorna `{"passed", "minimum", "maximum", "initial_min", "initial_max",
+"message"}`. Pendiente I2.
+
+### `check_obstacle_insulation(initial_temperature, final_temperature, mask, atol=1e-12) -> dict`
+
+Retorna `{"passed", "blocked_cells", "max_blocked_change", "message"}` como
+mínimo. Pendiente I2.
+
+### `run_convergence_study(configs, simulator_factory=None, times=None) -> dict`
+
+Estudio de refinamiento usando el simulador de I1 (o `simulator_factory`
+compatible). Pendiente I2.
+
+## 4. I3 — Métricas (`metrics`)
+
+### Métricas espaciales (`spatial.py`)
+
+```python
+def mean_temperature(T: np.ndarray, mask: np.ndarray) -> float: ...
+def temperature_variance(T: np.ndarray, mask: np.ndarray) -> float: ...
+def mean_thermal_gradient(T: np.ndarray, mask: np.ndarray, dx: float) -> float: ...
+def mean_squared_displacement(
+    T: np.ndarray,
+    mask: np.ndarray,
+    dx: float,
+    ambient_temperature: float,
+    origin: Sequence[float],
+) -> float: ...
+```
+
+### Métricas temporales (`temporal.py`)
+
+```python
+def homogenization_time(
+    times: Sequence[float] | np.ndarray,
+    variances: Sequence[float] | np.ndarray,
+    threshold: float,
+) -> float | None: ...
+
+def effective_diffusivity(
+    times: Sequence[float] | np.ndarray,
+    spatial_moments: Sequence[float] | np.ndarray,
+    fit_window: tuple[float, float] | Sequence[float] | None,
+) -> dict[str, Any] | None: ...
+```
+
+`effective_diffusivity` retorna `None` si no hay ventana válida; si la hay,
+retorna un diccionario con `effective_diffusivity`, `r2`, `slope`, `intercept`,
+`fit_window`, `n_points` (ver `metrics_spec.md`).
+
+### `MetricsTracker` (`tracker.py`)
+
+```python
+class MetricsTracker:
+    @classmethod
+    def from_config(cls, config: Mapping[str, Any], mask: np.ndarray) -> "MetricsTracker": ...
+    def update(self, T: np.ndarray, time: float) -> None: ...
+    def get_history(self) -> list[dict[str, Any]]: ...
+    def get_summary(self) -> dict[str, Any]: ...
+    def reset(self) -> None: ...
+```
+
+Estado base: todas las funciones y métodos son plantillas (`NotImplementedError`).
+
+## 5. I4 — Experimentación (`experimentation`)
+
+### `expand_experiment_plan(plan) -> list[dict]` (`runner.py`) — implementado
+
+Entrada: plan maestro (`base` + `design`, ver `configs/experiment_plan.json`).
+Salida: lista ordenada de configuraciones individuales. Para el plan maestro:
+45 configuraciones, 45 `run_id` únicos, 13 escenarios. Lanza `ValueError` ante
+planes inconsistentes (repeticiones vs semillas, distribución desconocida,
+`run_id` duplicados).
+
+### `run_experiment(config, *, simulator_cls=None, tracker_cls=None, validate_fn=None) -> dict` — implementado (orquestador)
+
+- `config`: `Config`.
+- `simulator_cls`: clase/fabrica con interfaz `HeatSimulator`; por defecto
+  `simulation.simulator.HeatSimulator`.
+- `tracker_cls`: clase con interfaz `MetricsTracker`; por defecto
+  `metrics.tracker.MetricsTracker`.
+- `validate_fn`: función con interfaz `validate_config`; por defecto
+  `validation.verification.validate_config`.
+- Retorna:
+
+```python
+{
+    "config": dict,
+    "summary": dict,          # columnas de summary.csv
+    "timeseries": list[dict], # columnas de timeseries.csv
+    "snapshots": {            # o None si snapshot_interval_steps es null
+        "temperature": np.ndarray,  # (n_snapshots, nx, ny, nz) float64
+        "mask": np.ndarray,         # (nx, ny, nz) bool
+        "times": np.ndarray,        # (n_snapshots,) float64
+        "iterations": np.ndarray,   # (n_snapshots,) int64
+    } | None,
+}
+```
+
+- Si la validación falla o la ejecución lanza una excepción, retorna el
+  resultado con `summary["status"] == "failed"`, `timeseries == []`,
+  `snapshots is None` y una clave adicional `"error"` con el detalle.
+- Registra el estado inicial (`iteration = 0`, `time = 0.0`).
+- Snapshots: iteración 0, cada `snapshot_interval_steps` y estado final si no
+  coincide con un intervalo.
+- **Cambio explícito entre mocks y reales**: los mocks se inyectan pasando
+  `simulator_cls=MockHeatSimulator`, `tracker_cls=MockMetricsTracker`,
+  `validate_fn=mock_validate_config` desde `fixtures/`. Si se omiten, se usan
+  los componentes reales. Nunca se importan mocks silenciosamente.
+
+### `run_experiment_batch(plan, *, simulator_cls=None, tracker_cls=None, validate_fn=None) -> list[dict]` — implementado
+
+Acepta un plan maestro (lo expande) o una lista de configuraciones. Ejecuta
+`run_experiment` para cada una y retorna la lista de resultados en orden.
+
+### `export_results(results, output_dir, origin="experimental", metadata=None) -> dict[str, Path]` (`exporter.py`) — implementado
+
+- `results`: un resultado o lista de resultados.
+- `output_dir`: directorio de salida (se crea).
+- `origin`: `"experimental"` o `"synthetic"` (se registra en `metadata.json`).
+- `metadata`: campos adicionales opcionales para `metadata.json`.
+- Escribe `summary.csv`, `timeseries.csv`, `configurations.json`,
+  `metadata.json` y `snapshots/<run_id>.npz` según `contracts/output_spec.md`.
+- Retorna rutas generadas: `summary_csv`, `timeseries_csv`,
+  `configurations_json`, `metadata_json`, `snapshots_dir`.
+- Lanza `ValueError` si hay `run_id` duplicados/inseguros, `status` inválido o
+  dimensiones de snapshots incompatibles.
+
+### `plot_temperature_slice(...)` y `animate_temperature(...)` (`visualization.py`)
+
+Plantillas pendientes de I4 (ver docstrings de `src/experimentation/visualization.py`).
+
+### `launch() -> None` (`gui.py`) — plantilla operativa
+
+Muestra un mensaje explícito indicando que la GUI es una plantilla pendiente y
+retorna sin abrir ventanas. `app.py` llama a esta función.
+
+## 6. I5 — Análisis (`analysis`)
+
+### `load_results(results_dir) -> dict` (`statistics.py`) — implementado
+
+```python
+{
+    "summary": pandas.DataFrame,
+    "timeseries": pandas.DataFrame,
+    "configurations": list | dict | None,
+    "metadata": dict | None,
+    "paths": {"summary": Path, "timeseries": Path,
+              "configurations": Path | None, "metadata": Path | None,
+              "snapshots": Path | None},
+    "results_dir": Path,
+}
+```
+
+Acepta los nombres del contrato de salida (`summary.csv`, `timeseries.csv`,
+`configurations.json`, `metadata.json`) o los nombres de fixtures
+(`sample_summary.csv`, `sample_timeseries.csv`, `sample_configurations.json`).
+`homogenized` se convierte a booleano; los faltantes numéricos quedan como
+`NaN`. Lanza `FileNotFoundError` si falta el directorio/CSV y `ValueError` si
+los CSV están vacíos o sin columnas mínimas.
+
+### `calculate_statistics(summary) -> pandas.DataFrame` (`statistics.py`)
+
+Plantilla pendiente de I5.
+
+### `generate_comparison_tables(summary, output_dir=None) -> dict` (`tables.py`)
+
+Plantilla pendiente de I5.
+
+### `generate_comparison_plots(summary, timeseries, output_dir) -> list[Path]` (`plots.py`)
+
+Plantilla pendiente de I5.
