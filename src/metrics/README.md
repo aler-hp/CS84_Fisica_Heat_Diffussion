@@ -2,7 +2,7 @@
 
 ## Objetivo del módulo
 
-Implementar las métricas espaciales y temporales sobre celdas libres, el
+Calcula las métricas espaciales y temporales sobre celdas libres, el
 registro incremental de métricas (`MetricsTracker`), los criterios de
 homogenización y la estimación de difusividad efectiva mediante una ventana de
 ajuste válida, manteniendo el diseño experimental de 45 ejecuciones.
@@ -44,12 +44,26 @@ los campos sintéticos de `fixtures/sample_fields.npz`.
 5. Validación de entradas con `ValueError` cuando corresponda.
 6. Pruebas con los seis casos de `fixtures/sample_fields.npz`.
 
-## Funcionalidades opcionales
+## Decisiones de cálculo
 
-- Varianza normalizada como campo adicional en el resumen.
-- Criterio complementario de rango térmico reportado como diagnóstico.
-- Vectorización/optimización de métricas para mallas 100³.
-- Estimación de incertidumbre del ajuste de difusividad efectiva.
+- Todas las métricas espaciales usan únicamente `mask == False`. Se validan
+  forma tridimensional común, máscara booleana y al menos una celda libre;
+  las temperaturas libres deben ser finitas. Los valores bloqueados pueden
+  ser arbitrarios, incluso `NaN`.
+- El origen del MSD es el centro físico del dominio:
+  `(Lx/2, Ly/2, Lz/2)`. `dx` se deriva de `domain_size / grid_shape`; el tracker
+  exige celdas cúbicas y usa el mismo `dx` en los tres ejes.
+- La homogenización canónica es el primer registro con varianza poblacional
+  `<= homogenization_threshold`. `temperature_range_threshold` se conserva
+  como umbral complementario configurado, pero no cambia esta decisión.
+- El ajuste de `effective_diffusivity` no impone un mínimo adicional de R²:
+  retorna la pendiente positiva y el R² calculado para que la calidad pueda
+  evaluarse explícitamente. Una ventana ausente, mal formada, fuera del rango
+  observado, con menos de tres puntos, o con pendiente no positiva devuelve
+  `None`. No se amplía nunca al horizonte completo. Con el plan actual, la
+  ventana es `null`, por lo que la difusividad efectiva no se estima.
+- Si la varianza inicial es cero, la varianza normalizada no está definida y
+  no se incluye en el resumen.
 
 ## Archivos que debe desarrollar
 
@@ -86,15 +100,18 @@ Todas las métricas espaciales operan sobre celdas libres (`mask == False`):
 }
 ```
 
-y `None` si `fit_window is None`, la ventana no contiene al menos 3 puntos, cae
-fuera del rango observado o la pendiente no es positiva. **Nunca** usar todo el
-horizonte por defecto: la dispersión satura en dominios finitos.
+y `None` si `fit_window is None`, no es un par finito con `t0 < t1`, la ventana
+cae fuera del rango observado, no contiene al menos 3 puntos o la pendiente
+ajustada no es positiva. Los datos no finitos, las series vacías, la longitud
+incompatible y los tiempos descendentes son errores `ValueError`. **Nunca**
+usar todo el horizonte por defecto: la dispersión satura en dominios finitos.
+No se descarta un ajuste por R² bajo; se retorna su R² para evaluación
+explícita.
 
 `MetricsTracker`:
 
 - `from_config(config, mask)`: guarda `run_id`, `dt`, umbrales, ventana de
-  ajuste y origen del MSD (I3 decide y documenta el origen, por ejemplo el
-  centro del dominio).
+  ajuste y origen del MSD (centro físico del dominio).
 - `update(T, time)`: añade un registro con `run_id`, `iteration=round(time/dt)`,
   `time`, `temperature_mean`, `temperature_min`, `temperature_max`
   (sobre celdas libres), `temperature_variance`, `thermal_gradient`,
@@ -114,6 +131,41 @@ Especificación completa: `contracts/metrics_spec.md`.
 - I4 usa `MetricsTracker` a través de su interfaz; no debe modificar su
   semántica.
 - I5 consume las columnas producidas por el tracker vía CSV.
+
+## Diseño y metodología de las 45 ejecuciones
+
+`configs/experiment_plan.json` define 13 escenarios y 45 ejecuciones:
+
+| Factor / nivel | Definición |
+|---|---|
+| Control | 1 configuración base sin obstáculos (`density=0`, distribución `none`). |
+| Densidad de obstáculos | 0.05, 0.10, 0.20 y 0.30. |
+| Distribución | `random`, `ordered` y `grouped` en cada densidad. |
+| Repeticiones `random` | 5 semillas (42–46) por densidad. |
+| Repeticiones `grouped` | 5 semillas (42–46) por densidad. |
+| Repeticiones `ordered` | 1 por densidad; configuración determinista y sin semilla. |
+
+El conteo es `1 + 4 × (5 + 1 + 5) = 45`: 44 ejecuciones factoriales más el
+control, distribuidas en 12 combinaciones densidad/distribución más el
+escenario base. El dominio es `25³` celdas en `0.025 m` por lado, cobre,
+`dt=0.001 s`, horizonte máximo `2 s` y región caliente central de `0.005 m`
+por lado. Se usa umbral de varianza `0.01 K²`; el rango térmico `0.5 °C` es
+un indicador complementario, no el criterio canónico de este módulo.
+Los identificadores corresponden a `baseline` y, para cada etiqueta de
+densidad `05`, `10`, `20`, `30`, a `random_<densidad>_seed42..46`,
+`ordered_<densidad>` y `grouped_<densidad>_seed42..46`.
+
+Las mediciones temporales de una ejecución (hasta 2001 puntos, incluido `t=0`)
+son observaciones repetidas de una misma trayectoria y **no** son repeticiones
+experimentales independientes. Las semillas distintas de `random` y `grouped`
+identifican realizaciones estocásticas separadas; `ordered` es determinista,
+por lo que una ejecución por densidad no estima variabilidad entre réplicas.
+El diseño describe el protocolo; no implica que estas 45 simulaciones se hayan
+ejecutado ni que los fixtures sintéticos sean resultados científicos.
+
+La ventana de ajuste de difusividad efectiva del plan está actualmente en
+`null`; hasta definir y registrar una ventana explícita válida, el resumen
+debe dejar `effective_diffusivity` y `effective_diffusivity_r2` vacíos.
 
 ## Datos de prueba disponibles
 
@@ -157,7 +209,7 @@ with np.load("fixtures/sample_fields.npz") as data:
     print(fit["effective_diffusivity"])       # 0.0002 m^2/s
 ```
 
-Uso con el tracker (cuando I3 lo implemente):
+Uso con el tracker:
 
 ```python
 tracker = MetricsTracker.from_config(config, sim.get_obstacles())
@@ -181,8 +233,7 @@ pytest -q
    documenta el motivo; no usa el horizonte completo automáticamente.
 4. `get_history()` y `get_summary()` no exponen referencias mutables internas;
    `reset()` deja el tracker como nuevo salvo la configuración.
-5. Las pruebas `xfail` de `tests/test_metrics.py` se convierten en pruebas
-   activas y pasan.
+5. Las pruebas de `tests/test_metrics.py` son activas y pasan.
 6. El README documenta fórmulas, unidades, entradas, salidas y criterios.
 
 ## Productos que debe entregar
@@ -200,15 +251,12 @@ pytest -q
 - Orquestar/exportar resultados o GUI (I4).
 - Estadísticas comparativas y gráficas de análisis (I5).
 
-## Checklist de implementación
+## Validación de I3
 
-- [ ] Revisar `contracts/metrics_spec.md` y `contracts/output_spec.md`.
-- [ ] Implementar `mean_temperature` y `temperature_variance`.
-- [ ] Implementar `mean_thermal_gradient` (pares libres contados una vez).
-- [ ] Implementar `mean_squared_displacement` (origen y signo definidos).
-- [ ] Implementar `homogenization_time`.
-- [ ] Implementar `effective_diffusivity` con ventana explícita y `None` documentado.
-- [ ] Implementar `MetricsTracker` completo con copias seguras y `reset`.
-- [ ] Verificar los seis casos de prueba manuales.
-- [ ] Convertir los `xfail` de `tests/test_metrics.py` en pruebas activas.
-- [ ] Actualizar `notebooks/metrics_demo.ipynb` y el README.
+- [x] Revisar `contracts/metrics_spec.md` y `contracts/output_spec.md`.
+- [x] Implementar y probar las métricas espaciales y temporales.
+- [x] Implementar `MetricsTracker` con copias seguras y `reset`.
+- [x] Activar las pruebas de métricas.
+- [x] Documentar fórmulas, unidades, criterios y metodología experimental.
+- [x] Actualizar y ejecutar `notebooks/metrics_demo.ipynb` con resultados de fixtures sintéticos.
+- [x] Revisar `configs/experiment_plan.json`: 45 ejecuciones en 13 escenarios; sin cambios de parámetros.

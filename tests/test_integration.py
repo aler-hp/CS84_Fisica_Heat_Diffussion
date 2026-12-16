@@ -381,10 +381,9 @@ def test_notebooks_are_valid_and_have_required_sections(root):
 
 
 def test_pytest_marks_pending_functionality_as_xfail_or_skip(root):
-    """Las plantillas pendientes estan declaradas con xfail estricto en las pruebas."""
+    """Las implementaciones pendientes siguen declaradas con xfail estricto."""
     pending = [
         ("tests/test_validation.py", "NotImplementedError"),
-        ("tests/test_metrics.py", "NotImplementedError"),
         ("tests/test_analysis.py", "NotImplementedError"),
         ("tests/test_simulation.py", "NotImplementedError"),
     ]

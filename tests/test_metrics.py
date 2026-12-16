@@ -1,10 +1,4 @@
-"""Pruebas de metricas (I3) con resultados verificables manualmente.
-
-En el repositorio base las funciones de metricas son plantillas pendientes de
-I3. Por eso las pruebas de calculo estan marcadas con ``xfail(strict=True)``:
-describen el resultado esperado y fallaran como XPASS cuando I3 las implemente,
-momento en el que deben convertirse en pruebas normales.
-"""
+"""Pruebas de métricas I3 con resultados verificables manualmente."""
 
 from __future__ import annotations
 
@@ -69,11 +63,10 @@ def test_metric_interfaces_are_exposed():
 
 
 # ---------------------------------------------------------------------------
-# Resultados esperados (manual) -> xfail estricto mientras I3 no implemente
+# Resultados esperados y criterios de aceptación
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I3 pendiente: mean_temperature")
 def test_uniform_field_mean_variance_gradient_are_zero(sample_fields):
     T = sample_fields["metrics_uniform_field"]
     mask = sample_fields["metrics_uniform_mask"]
@@ -82,7 +75,6 @@ def test_uniform_field_mean_variance_gradient_are_zero(sample_fields):
     assert mean_thermal_gradient(T, mask, 0.001) == pytest.approx(0.0)
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I3 pendiente: temperature_variance")
 def test_two_level_field_expected_values(sample_fields):
     T = sample_fields["metrics_two_level_field"]
     mask = sample_fields["metrics_two_level_mask"]
@@ -91,7 +83,6 @@ def test_two_level_field_expected_values(sample_fields):
     assert mean_thermal_gradient(T, mask, 0.001) == pytest.approx(10000.0)
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I3 pendiente: metricas ignoran celdas bloqueadas")
 def test_obstacle_values_do_not_affect_metrics(sample_fields):
     T = sample_fields["metrics_obstacle_field"]
     mask = sample_fields["metrics_obstacle_mask"]
@@ -102,7 +93,6 @@ def test_obstacle_values_do_not_affect_metrics(sample_fields):
     assert mean_thermal_gradient(T, mask, 0.001) == pytest.approx(10000.0)
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I3 pendiente: mean_squared_displacement")
 def test_mean_squared_displacement_symmetric_center(sample_fields):
     T = sample_fields["metrics_two_level_field"]
     mask = sample_fields["metrics_two_level_mask"]
@@ -113,7 +103,6 @@ def test_mean_squared_displacement_symmetric_center(sample_fields):
     assert value > 0.0
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I3 pendiente: homogenization_time")
 def test_homogenization_time_reached_and_not_reached(sample_fields):
     times = sample_fields["homogenization_series_times"]
     variances = sample_fields["homogenization_series_variances"]
@@ -129,7 +118,6 @@ def test_homogenization_time_reached_and_not_reached(sample_fields):
     assert never is None
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I3 pendiente: effective_diffusivity")
 def test_effective_diffusivity_synthetic_known_slope(sample_fields):
     result = effective_diffusivity(
         sample_fields["synthetic_moment_times"],
@@ -144,7 +132,6 @@ def test_effective_diffusivity_synthetic_known_slope(sample_fields):
     assert result["slope"] == pytest.approx(0.0012)
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I3 pendiente: effective_diffusivity sin ventana")
 def test_effective_diffusivity_returns_none_without_valid_window(sample_fields):
     result = effective_diffusivity(
         sample_fields["synthetic_moment_times"],
@@ -154,8 +141,7 @@ def test_effective_diffusivity_returns_none_without_valid_window(sample_fields):
     assert result is None
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I3 pendiente: MetricsTracker")
-def test_metrics_tracker_pending_i3(sample_fields):
+def test_metrics_tracker_incremental_history_summary_and_reset(sample_fields):
     config = {
         "run_id": "toy",
         "domain": {"grid_shape": [3, 3, 3], "domain_size": [0.003, 0.003, 0.003]},
@@ -170,7 +156,7 @@ def test_metrics_tracker_pending_i3(sample_fields):
             "hot_region_size": [0.001, 0.001, 0.001],
         },
     }
-    T = sample_fields["metrics_two_level_field"]
+    T = sample_fields["metrics_two_level_field"].copy()
     mask = sample_fields["metrics_two_level_mask"]
     tracker = MetricsTracker.from_config(config, mask)
     tracker.update(T, 0.0)
@@ -190,5 +176,93 @@ def test_metrics_tracker_pending_i3(sample_fields):
     }
     summary = tracker.get_summary()
     assert summary["initial_variance"] == pytest.approx(800.0)
+    assert summary["homogenized"] is False
+    assert summary["homogenization_time"] is None
+
+    T[:] = 99.0
+    history[0]["temperature_mean"] = -1.0
+    assert tracker.get_history()[0]["temperature_mean"] == pytest.approx(40.0)
+    assert tracker.get_summary()["initial_variance"] == pytest.approx(800.0)
+
+    tracker.update(sample_fields["metrics_uniform_field"], 0.001)
+    assert tracker.get_history()[1]["iteration"] == 1
+    assert tracker.get_summary()["homogenized"] is True
+    assert tracker.get_summary()["homogenization_time"] == pytest.approx(0.001)
     tracker.reset()
     assert tracker.get_history() == []
+    assert tracker.get_summary()["initial_variance"] is None
+
+
+def test_tracker_estimates_diffusivity_only_with_configured_window():
+    config = {
+        "run_id": "fit",
+        "domain": {"grid_shape": [3, 3, 3], "domain_size": [0.003, 0.003, 0.003]},
+        "simulation": {"dt": 1.0},
+        "evaluation": {
+            "homogenization_threshold": 0.1,
+            "effective_diffusivity_fit_window": None,
+        },
+        "initial_conditions": {"ambient_temperature": 0.0},
+    }
+    mask = np.zeros((3, 3, 3), dtype=bool)
+    fields = []
+    for location in ((1, 1, 1), (0, 1, 1), (0, 0, 1)):
+        field = np.zeros((3, 3, 3), dtype=np.float64)
+        field[location] = 1.0
+        fields.append(field)
+
+    without_window = MetricsTracker.from_config(config, mask)
+    for time, field in enumerate(fields):
+        without_window.update(field, float(time))
+    assert without_window.get_summary()["effective_diffusivity"] is None
+
+    config["evaluation"]["effective_diffusivity_fit_window"] = [0.0, 2.0]
+    with_window = MetricsTracker.from_config(config, mask)
+    for time, field in enumerate(fields):
+        with_window.update(field, float(time))
+    summary = with_window.get_summary()
+    assert summary["effective_diffusivity"] == pytest.approx(1.0e-6 / 6.0)
+    assert summary["effective_diffusivity_r2"] == pytest.approx(1.0)
+
+
+def test_spatial_metrics_reject_invalid_masks_and_dx(sample_fields):
+    T = sample_fields["metrics_uniform_field"]
+    with pytest.raises(ValueError):
+        mean_temperature(T, np.zeros((2, 2, 2), dtype=bool))
+    with pytest.raises(ValueError):
+        mean_temperature(T, np.ones(T.shape, dtype=bool))
+    with pytest.raises(ValueError):
+        mean_thermal_gradient(T, sample_fields["metrics_uniform_mask"], 0.0)
+    assert mean_thermal_gradient(
+        np.array([[[20.0]]]), np.zeros((1, 1, 1), dtype=bool), 0.001
+    ) == 0.0
+
+
+def test_spatial_metrics_ignore_nonfinite_obstacle_values(sample_fields):
+    T = sample_fields["metrics_obstacle_field"].copy()
+    mask = sample_fields["metrics_obstacle_mask"]
+    T[mask] = np.nan
+    assert mean_temperature(T, mask) == pytest.approx(39.2)
+    assert temperature_variance(T, mask) == pytest.approx(783.36)
+    assert mean_thermal_gradient(T, mask, 0.001) == pytest.approx(10000.0)
+
+
+def test_mean_squared_displacement_zero_excess(sample_fields):
+    T = sample_fields["metrics_uniform_field"]
+    mask = sample_fields["metrics_uniform_mask"]
+    assert mean_squared_displacement(
+        T, mask, 0.001, 20.0, (0.0015, 0.0015, 0.0015)
+    ) == 0.0
+
+
+def test_temporal_metrics_reject_invalid_series_and_fit_windows():
+    with pytest.raises(ValueError):
+        homogenization_time([0.0, 1.0], [1.0], 0.5)
+    with pytest.raises(ValueError):
+        homogenization_time([1.0, 0.0], [1.0, 0.0], 0.5)
+    times = np.array([0.0, 1.0, 2.0])
+    moments = np.array([0.0, 1.0, 2.0])
+    assert effective_diffusivity(times, moments, (0.0, 1.0)) is None
+    assert effective_diffusivity(times, moments, (-1.0, 2.0)) is None
+    assert effective_diffusivity(times, moments, (0.0, 2.0)) is not None
+    assert effective_diffusivity(times, moments[::-1], (0.0, 2.0)) is None

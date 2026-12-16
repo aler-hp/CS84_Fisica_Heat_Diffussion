@@ -50,6 +50,8 @@ M2 = Σ_{i∈libres} u_i · ||r_i − origin||² / Σ_{i∈libres} u_i          
 - Si `Σ u_i = 0`, retorna `0.0` (I3 debe cubrir este caso en pruebas).
 - Para el caso base simétrico, el origen natural es el centro del dominio
   `(L/2, L/2, L/2)`.
+- `MetricsTracker` usa como origen `(Lx/2, Ly/2, Lz/2)` y deriva `dx` de
+  `domain_size / grid_shape`; requiere celdas cúbicas.
 
 ## 2. Métricas temporales (`temporal.py`)
 
@@ -59,13 +61,15 @@ M2 = Σ_{i∈libres} u_i · ||r_i − origin||² / Σ_{i∈libres} u_i          
   tal que `variances[i] <= threshold` (umbral de varianza en K²).
 - `times` debe estar en orden ascendente y tener la misma longitud que
   `variances`; `threshold > 0`; valores finitos; series no vacías.
+- Ambas series deben ser unidimensionales; se permiten tiempos iguales, pero
+  no tiempos descendentes.
 - Si la serie nunca cumple el criterio, retorna `None`.
 - El umbral de rango térmico (`temperature_range_threshold = 0.5 °C`) se
   registra en la configuración como indicador complementario; I3 puede
   reportarlo en `MetricsTracker` pero no altera esta firma ni su criterio.
 - Varianza normalizada (si `Var_inicial != 0`):
   `Var_norm(t) = Var(t) / Var_inicial` (adimensional). Si `Var_inicial == 0`
-  no está definida (I3 debe documentar el valor reportado, por ejemplo `None`).
+  no está definida; no se incluye en el resumen de I3.
 
 ### `effective_diffusivity(times, spatial_moments, fit_window) -> dict | None`
 
@@ -80,10 +84,13 @@ D_eff = b / 6          (difusión 3D: M2(t) = M2(0) + 6·D·t)          [m²/s]
 - `fit_window = [t_inicio, t_fin]` en segundos. **No se debe usar
   automáticamente todo el horizonte temporal** por la saturación de la
   dispersión en dominios finitos.
-- Ventana válida (mínimos): `fit_window` no es `None`, es un par `[t0, t1]`
+- Ventana válida (mínimos): `fit_window` no es `None`, es un par finito `[t0, t1]`
   con `t0 < t1` dentro del rango observado, contiene al menos 3 puntos y la
-  pendiente ajustada es positiva. I3 puede añadir criterios (por ejemplo `R²`
-  mínimo) y debe documentarlos aquí y en el docstring.
+  pendiente ajustada es positiva. No se aplica un corte mínimo adicional de
+  `R²`; el valor se reporta para evaluación explícita. Ventanas ausentes,
+  inválidas, fuera de rango, con menos de 3 puntos o con pendiente no positiva
+  producen `None`. Series vacías, no finitas, con longitud distinta o con
+  tiempos descendentes producen `ValueError`.
 - Retorno cuando existe ventana válida:
 
 ```python
@@ -99,6 +106,9 @@ D_eff = b / 6          (difusión 3D: M2(t) = M2(0) + 6·D·t)          [m²/s]
 
 - Retorno cuando **no** existe ventana válida: `None`. El motivo debe quedar
   documentado en el docstring definitivo y en el README del módulo.
+- El plan maestro mantiene `effective_diffusivity_fit_window: null`; por
+  tanto, sus ejecuciones no estiman difusividad efectiva hasta que se acuerde
+  una ventana explícita.
 - En `summary.csv`: `effective_diffusivity` y `effective_diffusivity_r2`
   quedan vacíos cuando el retorno es `None`.
 

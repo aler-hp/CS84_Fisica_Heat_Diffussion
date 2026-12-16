@@ -1,12 +1,4 @@
-"""Metricas espaciales instantaneas sobre celdas libres.
-
-Autor de la implementacion definitiva: I3.
-Estado en el repositorio base: PLANTILLA (pendiente de implementacion).
-
-Todas las funciones deben excluir las celdas bloqueadas (``mask == True``).
-Las formulas y unidades exactas se especifican en
-``contracts/metrics_spec.md``.
-"""
+"""Métricas espaciales instantáneas calculadas sobre celdas libres."""
 
 from __future__ import annotations
 
@@ -15,96 +7,80 @@ from collections.abc import Sequence
 import numpy as np
 
 
+def _free_field(T: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Valida un campo y devuelve sus valores y posiciones libres."""
+    field = np.asarray(T)
+    obstacles = np.asarray(mask)
+    if field.ndim != 3 or obstacles.ndim != 3 or field.shape != obstacles.shape:
+        raise ValueError("T y mask deben tener la misma forma tridimensional.")
+    if obstacles.dtype != np.bool_:
+        raise ValueError("mask debe ser una matriz booleana.")
+    if field.dtype.kind not in "iuf":
+        raise ValueError("T debe contener valores numéricos reales.")
+    free = ~obstacles
+    if not np.any(free):
+        raise ValueError("Debe existir al menos una celda libre.")
+    values = np.asarray(field[free], dtype=np.float64)
+    if not np.all(np.isfinite(values)):
+        raise ValueError("T debe ser finito en todas las celdas libres.")
+    return values, free
+
+
+def _positive_dx(dx: float) -> float:
+    """Valida y normaliza el paso espacial."""
+    try:
+        value = float(dx)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("dx debe ser un valor finito positivo.") from exc
+    if not np.isfinite(value) or value <= 0.0:
+        raise ValueError("dx debe ser un valor finito positivo.")
+    return value
+
+
 def mean_temperature(T: np.ndarray, mask: np.ndarray) -> float:
-    """Temperatura media sobre celdas libres, en °C.
-
-    Parametros
-    ----------
-    T:
-        Campo termico ``float64`` de forma ``(nx, ny, nz)`` en °C.
-    mask:
-        Mascara booleana de obstaculos; ``True`` = bloqueada.
-
-    Retorna
-    -------
-    float
-        Media aritmetica de ``T`` en celdas libres.
-
-    Raises
-    ------
-    ValueError
-        Si las formas no coinciden o no existe ninguna celda libre.
-    NotImplementedError
-        Pendiente de implementacion por I3.
-    """
-    # TODO(I3): validar entradas y calcular np.mean(T[~mask]).
-    raise NotImplementedError(
-        "mean_temperature aun no esta implementado: responsabilidad de I3."
-    )
+    """Calcula la temperatura media (°C) de las celdas libres."""
+    values, _ = _free_field(T, mask)
+    return float(np.mean(values))
 
 
 def temperature_variance(T: np.ndarray, mask: np.ndarray) -> float:
-    """Varianza espacial poblacional sobre celdas libres, en K².
+    """Calcula la varianza espacial poblacional (K²) de las celdas libres."""
+    values, _ = _free_field(T, mask)
+    return float(np.var(values, ddof=0))
 
-    Parametros
-    ----------
-    T:
-        Campo termico en °C.
-    mask:
-        Mascara booleana de obstaculos.
 
-    Retorna
-    -------
-    float
-        ``mean((T_free - mean(T_free))**2)`` (``ddof=0``).
+def mean_thermal_gradient(T: np.ndarray, mask: np.ndarray, dx: float) -> float:
+    """Promedia |T_i - T_j|/dx entre pares libres vecinos (K/m).
 
-    Raises
-    ------
-    ValueError
-        Si las formas no coinciden o no existe ninguna celda libre.
-    NotImplementedError
-        Pendiente de implementacion por I3.
+    Cada par se cuenta una vez, en las direcciones positivas de los tres ejes.
+    Retorna 0.0 cuando no hay pares libres adyacentes.
     """
-    # TODO(I3): implementar varianza poblacional sobre celdas libres.
-    raise NotImplementedError(
-        "temperature_variance aun no esta implementado: responsabilidad de I3."
-    )
-
-
-def mean_thermal_gradient(
-    T: np.ndarray,
-    mask: np.ndarray,
-    dx: float,
-) -> float:
-    """Gradiente termico medio entre pares de vecinos libres, en K/m.
-
-    Parametros
-    ----------
-    T:
-        Campo termico en °C.
-    mask:
-        Mascara booleana de obstaculos.
-    dx:
-        Paso espacial en metros.
-
-    Retorna
-    -------
-    float
-        Promedio de ``|T_i - T_j| / dx`` sobre cada par de celdas libres
-        adyacentes en x, y, z, contando cada par una sola vez. Si no existe
-        ningun par libre adyacente retorna ``0.0``.
-
-    Raises
-    ------
-    ValueError
-        Si las formas no coinciden o ``dx`` no es positivo.
-    NotImplementedError
-        Pendiente de implementacion por I3.
-    """
-    # TODO(I3): considerar solo vecinos en +x, +y, +z con ambos extremos libres.
-    raise NotImplementedError(
-        "mean_thermal_gradient aun no esta implementado: responsabilidad de I3."
-    )
+    spacing = _positive_dx(dx)
+    field = np.asarray(T)
+    _, free = _free_field(field, mask)
+    total_difference = 0.0
+    pair_count = 0
+    for axis in range(3):
+        left_slice = [slice(None)] * 3
+        right_slice = [slice(None)] * 3
+        left_slice[axis] = slice(None, -1)
+        right_slice[axis] = slice(1, None)
+        left_index = tuple(left_slice)
+        right_index = tuple(right_slice)
+        paired = free[left_index] & free[right_index]
+        pair_count += int(np.count_nonzero(paired))
+        total_difference += float(
+            np.sum(
+                np.abs(
+                    np.asarray(field[left_index], dtype=np.float64)[paired]
+                    - np.asarray(field[right_index], dtype=np.float64)[paired]
+                ),
+                dtype=np.float64,
+            )
+        )
+    if pair_count == 0:
+        return 0.0
+    return float(total_difference / (pair_count * spacing))
 
 
 def mean_squared_displacement(
@@ -114,38 +90,27 @@ def mean_squared_displacement(
     ambient_temperature: float,
     origin: Sequence[float],
 ) -> float:
-    """Segundo momento espacial del exceso termico respecto de ``origin``, en m².
+    """Calcula el segundo momento del exceso térmico sobre las celdas libres (m²).
 
-    Parametros
-    ----------
-    T:
-        Campo termico en °C.
-    mask:
-        Mascara booleana de obstaculos.
-    dx:
-        Paso espacial en metros.
-    ambient_temperature:
-        Temperatura ambiente de referencia en °C.
-    origin:
-        Coordenadas fisicas ``(x0, y0, z0)`` en metros en el mismo sistema
-        que los centros de celda ``x_i = (i + 0.5) * dx``.
-
-    Retorna
-    -------
-    float
-        ``sum_free u_i * ||r_i - origin||**2 / sum_free u_i`` con
-        ``u_i = T_i - ambient_temperature``. Si la suma de excesos es cero,
-        retorna ``0.0`` (documentar y cubrir en pruebas).
-
-    Raises
-    ------
-    ValueError
-        Si las formas no coinciden, ``dx`` no es positivo o ``origin`` no
-        tiene tres componentes.
-    NotImplementedError
-        Pendiente de implementacion por I3.
+    Si el exceso térmico total es exactamente cero, retorna 0.0.
     """
-    # TODO(I3): implementar el segundo momento ponderado sobre celdas libres.
-    raise NotImplementedError(
-        "mean_squared_displacement aun no esta implementado: responsabilidad de I3."
-    )
+    spacing = _positive_dx(dx)
+    values, free = _free_field(T, mask)
+    try:
+        ambient = float(ambient_temperature)
+        center = np.asarray(origin, dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("La temperatura ambiente y origin deben ser numéricos.") from exc
+    if not np.isfinite(ambient):
+        raise ValueError("La temperatura ambiente debe ser finita.")
+    if center.shape != (3,) or not np.all(np.isfinite(center)):
+        raise ValueError("origin debe contener tres coordenadas físicas finitas.")
+
+    excess = values - ambient
+    total_excess = float(np.sum(excess, dtype=np.float64))
+    if total_excess == 0.0:
+        return 0.0
+    positions = np.argwhere(free).astype(np.float64)
+    positions = (positions + 0.5) * spacing
+    squared_distances = np.sum((positions - center) ** 2, axis=1)
+    return float(np.sum(excess * squared_distances, dtype=np.float64) / total_excess)
