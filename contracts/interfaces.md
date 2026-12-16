@@ -173,6 +173,9 @@ compatible). Pendiente I2.
 
 ## 4. I3 — Métricas (`metrics`)
 
+Estado: implementado por I3 (ver `contracts/metrics_spec.md` y
+`src/metrics/README.md`).
+
 ### Métricas espaciales (`spatial.py`)
 
 ```python
@@ -220,7 +223,8 @@ class MetricsTracker:
     def reset(self) -> None: ...
 ```
 
-Estado base: todas las funciones y métodos son plantillas (`NotImplementedError`).
+Estado: implementado por I3 (todas las funciones espaciales/temporales y
+`MetricsTracker` con historial, resumen seguro y `reset`).
 
 ## 5. I4 — Experimentación (`experimentation`)
 
@@ -319,14 +323,8 @@ Acepta los nombres del contrato de salida (`summary.csv`, `timeseries.csv`,
 `NaN`. Lanza `FileNotFoundError` si falta el directorio/CSV y `ValueError` si
 los CSV están vacíos o sin columnas mínimas.
 
-### `calculate_statistics(summary) -> pandas.DataFrame` (`statistics.py`)
+### `calculate_statistics(summary) -> pandas.DataFrame` (`statistics.py`) — implementado
 
-Plantilla pendiente de I5.
+### `generate_comparison_tables(summary, output_dir=None) -> dict` (`tables.py`) — implementado
 
-### `generate_comparison_tables(summary, output_dir=None) -> dict` (`tables.py`)
-
-Plantilla pendiente de I5.
-
-### `generate_comparison_plots(summary, timeseries, output_dir) -> list[Path]` (`plots.py`)
-
-Plantilla pendiente de I5.
+### `generate_comparison_plots(summary, timeseries, output_dir) -> list[Path]` (`plots.py`) — implementado

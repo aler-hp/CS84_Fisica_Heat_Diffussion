@@ -384,7 +384,6 @@ def test_pytest_marks_pending_functionality_as_xfail_or_skip(root):
     """Las implementaciones pendientes siguen declaradas con xfail estricto."""
     pending = [
         ("tests/test_validation.py", "NotImplementedError"),
-        ("tests/test_analysis.py", "NotImplementedError"),
     ]
     for relative_path, token in pending:
         text = (root / relative_path).read_text(encoding="utf-8")

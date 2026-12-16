@@ -212,26 +212,23 @@ def test_load_results_accepts_exported_contract_names(configs_dir, load_json, tm
 
 
 # ---------------------------------------------------------------------------
-# Plantillas pendientes de I5
+# Estadisticas, tablas y graficas comparativas (I5)
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I5 pendiente: calculate_statistics")
-def test_calculate_statistics_pending_i5(synthetic_results):
+def test_calculate_statistics(synthetic_results):
     stats = calculate_statistics(synthetic_results["summary"])
     assert isinstance(stats, pd.DataFrame)
     assert not stats.empty
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I5 pendiente: generate_comparison_tables")
-def test_generate_comparison_tables_pending_i5(synthetic_results):
+def test_generate_comparison_tables(synthetic_results):
     tables = generate_comparison_tables(synthetic_results["summary"])
     assert isinstance(tables, dict)
     assert tables
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I5 pendiente: generate_comparison_plots")
-def test_generate_comparison_plots_pending_i5(synthetic_results, tmp_path):
+def test_generate_comparison_plots(synthetic_results, tmp_path):
     paths = generate_comparison_plots(
         synthetic_results["summary"], synthetic_results["timeseries"], tmp_path / "plots"
     )
