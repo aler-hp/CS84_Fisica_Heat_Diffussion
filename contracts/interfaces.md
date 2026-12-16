@@ -236,11 +236,33 @@ Salida: lista ordenada de configuraciones individuales. Para el plan maestro:
 planes inconsistentes (repeticiones vs semillas, distribución desconocida,
 `run_id` duplicados).
 
-### `run_experiment(config, *, simulator_cls=None, tracker_cls=None, validate_fn=None) -> dict` — implementado (orquestador)
+### Configuración, dependencias y sesión (`configuration.py`, `dependencies.py`, `session.py`) — I4 V0.1
+
+- `configuration.py`: `load_config`, `save_config`, `get_default_config`
+  (también `default_config`/`load_default_config`/`get_default_configs`),
+  `update_config`/`modify_config`/`set_nested_value`, `set_grid`,
+  `set_resolution`/`resize_grid`, `set_domain_size` y
+  `validate_configuration`. Las modificaciones son puras (no mutan la entrada)
+  y las mallas admiten `Nx`, `Ny`, `Nz` independientes con celdas cúbicas. La
+  validación física/numerica se delega en I2 (`validate_config`).
+- `dependencies.py`: `ExperimentDependencies`, `resolve_dependencies`,
+  `default_real_dependencies` y `describe_dependencies`. Permiten combinar
+  componentes reales y provisionales e identifican su origen
+  (`real`/`provisional`/`injected`). Los mocks nunca se importan desde `src/`.
+- `session.py`: `SimulationSession(config, dependencies=None, *,
+  simulator_cls=None, tracker_cls=None, validate_fn=None)` con `step(n=1)`,
+  `run()`, `run_to_completion()`, consultas de estado/métricas/snapshots,
+  `get_results()`, `reset()`, `is_finished`, `finish_reason` y
+  `dependency_info`. Registra siempre los estados inicial y final.
+
+### `run_experiment(config, dependencies=None, *, simulator_cls=None, tracker_cls=None, validate_fn=None) -> dict` — implementado (orquestador)
 
 - `config`: `Config`.
+- `dependencies`: `ExperimentDependencies` o diccionario con componentes
+  explícitos; si se omite se usan los reales. Admite combinaciones reales/mock.
 - `simulator_cls`: clase/fabrica con interfaz `HeatSimulator`; por defecto
-  `simulation.simulator.HeatSimulator`.
+  `simulation.simulator.HeatSimulator` (alternativa compatible a
+  `dependencies`).
 - `tracker_cls`: clase con interfaz `MetricsTracker`; por defecto
   `metrics.tracker.MetricsTracker`.
 - `validate_fn`: función con interfaz `validate_config`; por defecto
@@ -264,15 +286,19 @@ planes inconsistentes (repeticiones vs semillas, distribución desconocida,
 - Si la validación falla o la ejecución lanza una excepción, retorna el
   resultado con `summary["status"] == "failed"`, `timeseries == []`,
   `snapshots is None` y una clave adicional `"error"` con el detalle.
-- Registra el estado inicial (`iteration = 0`, `time = 0.0`).
+- Registra siempre el estado inicial (`iteration = 0`, `time = 0.0`) y el
+  estado final; las métricas se registran cada `metric_interval_steps` y en el
+  estado final si no coincide.
 - Snapshots: iteración 0, cada `snapshot_interval_steps` y estado final si no
   coincide con un intervalo.
 - **Cambio explícito entre mocks y reales**: los mocks se inyectan pasando
-  `simulator_cls=MockHeatSimulator`, `tracker_cls=MockMetricsTracker`,
-  `validate_fn=mock_validate_config` desde `fixtures/`. Si se omiten, se usan
-  los componentes reales. Nunca se importan mocks silenciosamente.
+  `dependencies=ExperimentDependencies(...)` (o un diccionario) o los
+  argumentos compatibles `simulator_cls=MockHeatSimulator`,
+  `tracker_cls=MockMetricsTracker`, `validate_fn=mock_validate_config` desde
+  `fixtures/`. Si se omiten, se usan los componentes reales. Nunca se importan
+  mocks silenciosamente ni se sustituyen errores de ejecución.
 
-### `run_experiment_batch(plan, *, simulator_cls=None, tracker_cls=None, validate_fn=None) -> list[dict]` — implementado
+### `run_experiment_batch(plan, dependencies=None, *, simulator_cls=None, tracker_cls=None, validate_fn=None) -> list[dict]` — implementado
 
 Acepta un plan maestro (lo expande) o una lista de configuraciones. Ejecuta
 `run_experiment` para cada una y retorna la lista de resultados en orden.

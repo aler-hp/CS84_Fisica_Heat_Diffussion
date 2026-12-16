@@ -21,7 +21,9 @@ from typing import Any
 
 import numpy as np
 
+from .dependencies import ExperimentDependencies, resolve_dependencies
 from .exporter import SUMMARY_COLUMNS
+from .session import SimulationSession, base_summary
 
 ALLOWED_PLAN_DISTRIBUTIONS = ("random", "ordered", "grouped")
 STOCHASTIC_DISTRIBUTIONS = ("random", "grouped")
@@ -216,75 +218,34 @@ def expand_experiment_plan(plan: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def _base_summary(config: Mapping[str, Any]) -> dict[str, Any]:
-    domain = config.get("domain", {}) if isinstance(config, Mapping) else {}
-    physics = config.get("physics", {}) if isinstance(config, Mapping) else {}
-    simulation = config.get("simulation", {}) if isinstance(config, Mapping) else {}
-    obstacles = config.get("obstacles", {}) if isinstance(config, Mapping) else {}
-    evaluation = config.get("evaluation", {}) if isinstance(config, Mapping) else {}
-    grid = list(domain.get("grid_shape", [None, None, None]))
-    while len(grid) < 3:
-        grid.append(None)
-    domain_size = list(domain.get("domain_size", [None, None, None]))
-    while len(domain_size) < 3:
-        domain_size.append(None)
-    dx = None
-    if all(isinstance(v, (int, float)) for v in list(grid[:3]) + list(domain_size[:3])):
-        try:
-            dx = float(domain_size[0]) / float(grid[0])
-        except (TypeError, ZeroDivisionError):
-            dx = None
-
-    summary: dict[str, Any] = {
-        "run_id": config.get("run_id"),
-        "experiment_id": config.get("experiment_id"),
-        "distribution": obstacles.get("distribution", "none"),
-        "density_requested": obstacles.get("density"),
-        "density_actual": None,
-        "seed": obstacles.get("seed"),
-        "nx": grid[0],
-        "ny": grid[1],
-        "nz": grid[2],
-        "dx": dx,
-        "dt": simulation.get("dt"),
-        "diffusivity": physics.get("diffusivity"),
-        "final_time": None,
-        "homogenization_threshold": evaluation.get("homogenization_threshold"),
-        "homogenized": False,
-        "homogenization_time": None,
-        "effective_diffusivity": None,
-        "effective_diffusivity_r2": None,
-        "initial_variance": None,
-        "final_variance": None,
-        "final_gradient": None,
-        "status": "failed",
-    }
-    # Mantener solo las columnas obligatorias en el orden del contrato.
-    return {column: summary.get(column) for column in SUMMARY_COLUMNS}
+    """Resumen base (delegado a ``session.base_summary``)."""
+    return base_summary(config)
 
 
 def run_experiment(
     config: Mapping[str, Any],
+    dependencies: ExperimentDependencies | Mapping[str, Any] | None = None,
     *,
     simulator_cls: Any | None = None,
     tracker_cls: Any | None = None,
     validate_fn: Callable[[Mapping[str, Any]], Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Ejecuta una simulacion individual y recolecta resultados.
+    """Ejecuta una simulacion individual completa mediante ``SimulationSession``.
 
     Parametros
     ----------
     config:
         Configuracion individual (estructura de ``contracts/input_example.json``).
+    dependencies:
+        Conjunto explicito de dependencias (``ExperimentDependencies`` o
+        diccionario). Si se omite se usan los componentes reales de I1-I3.
     simulator_cls:
-        Clase/fabrica con la interfaz de ``HeatSimulator`` (metodo
-        ``from_config`` y metodos de instancia). Si es ``None`` se usa la
-        implementacion real de ``simulation.simulator``.
+        Clase/fabrica compatible con ``HeatSimulator``. Alternativa compatible
+        a ``dependencies`` para inyectar un componente suelto.
     tracker_cls:
-        Clase/fabrica con la interfaz de ``MetricsTracker``. Si es ``None`` se
-        usa la implementacion real de ``metrics.tracker``.
+        Clase/fabrica compatible con ``MetricsTracker``.
     validate_fn:
-        Funcion con la interfaz de ``validate_config``. Si es ``None`` se usa
-        la implementacion real de ``validation.verification``.
+        Funcion compatible con ``validate_config``.
 
     Retorna
     -------
@@ -296,15 +257,12 @@ def run_experiment(
 
     Notas
     -----
-    - El estado inicial (iteracion 0, tiempo 0) siempre se registra en
-      ``timeseries``.
-    - Las metricas se registran cada ``evaluation.metric_interval_steps``.
-    - Los snapshots se capturan en la iteracion 0, cada
-      ``evaluation.snapshot_interval_steps`` y en el estado final si no
-      coincide con un intervalo. Si el intervalo es ``null``, ``snapshots``
-      es ``None``.
-    - ``density_actual`` se calcula como la fraccion de celdas bloqueadas de
-      la mascara efectiva retornada por el simulador.
+    - La sesion registra siempre el estado inicial (iteracion 0, tiempo 0).
+    - Las metricas se registran cada ``evaluation.metric_interval_steps`` y se
+      garantiza un registro final; los snapshots se capturan en la iteracion 0,
+      cada ``snapshot_interval_steps`` y en el estado final si no coincide.
+    - Los componentes reales y provisionales pueden combinarse mediante
+      ``dependencies``; los mocks nunca se seleccionan automaticamente.
     """
     config_copy = copy.deepcopy(dict(config)) if isinstance(config, Mapping) else config
     result: dict[str, Any] = {
@@ -317,159 +275,16 @@ def run_experiment(
         result["error"] = "La configuracion debe ser un diccionario."
         return result
 
-    if validate_fn is None:
-        from validation.verification import validate_config as validate_fn
-    if simulator_cls is None:
-        from simulation.simulator import HeatSimulator as simulator_cls
-    if tracker_cls is None:
-        from metrics.tracker import MetricsTracker as tracker_cls
-
     try:
-        validation = validate_fn(config_copy)
-    except Exception as exc:  # pragma: no cover - defensa ante validadores externos
-        result["error"] = f"Error en validacion: {type(exc).__name__}: {exc}"
-        return result
-    if not isinstance(validation, Mapping) or not validation.get("valid", False):
-        errors = validation.get("errors", []) if isinstance(validation, Mapping) else []
-        result["error"] = "Configuracion invalida: " + "; ".join(str(e) for e in errors)
-        return result
-
-    try:
-        simulation_cfg = config_copy["simulation"]
-        evaluation_cfg = config_copy["evaluation"]
-        dt = float(simulation_cfg["dt"])
-        max_time = float(simulation_cfg["max_time"])
-        max_steps = int(math.floor(max_time / dt + 1e-9))
-        metric_interval = int(evaluation_cfg.get("metric_interval_steps", 1))
-        if metric_interval < 1:
-            raise ValueError("metric_interval_steps debe ser >= 1.")
-        raw_snapshot_interval = evaluation_cfg.get("snapshot_interval_steps")
-        snapshot_interval = (
-            None if raw_snapshot_interval is None else int(raw_snapshot_interval)
+        resolved = resolve_dependencies(
+            dependencies,
+            simulator_cls=simulator_cls,
+            tracker_cls=tracker_cls,
+            validate_fn=validate_fn,
         )
-        if snapshot_interval is not None and snapshot_interval < 1:
-            raise ValueError("snapshot_interval_steps debe ser >= 1 o null.")
-        stop_on_homogenization = bool(
-            simulation_cfg.get("stop_on_homogenization", False)
-        )
-        homogenization_threshold = float(
-            evaluation_cfg.get("homogenization_threshold", 0.0)
-        )
-        range_threshold_raw = evaluation_cfg.get("temperature_range_threshold")
-        range_threshold = (
-            None if range_threshold_raw is None else float(range_threshold_raw)
-        )
-
-        simulator = simulator_cls.from_config(config_copy)
-        initial_mask = simulator.get_obstacles()
-        tracker = tracker_cls.from_config(config_copy, initial_mask)
-
-        snapshot_temperatures: list[np.ndarray] = []
-        snapshot_times: list[float] = []
-        snapshot_iterations: list[int] = []
-
-        def capture(iteration_value: int, time_value: float, field: np.ndarray) -> None:
-            if snapshot_interval is None:
-                return
-            snapshot_temperatures.append(np.array(field, dtype=np.float64, copy=True))
-            snapshot_times.append(float(time_value))
-            snapshot_iterations.append(int(iteration_value))
-
-        T_current = simulator.get_temperature()
-        time_current = float(simulator.get_time())
-        tracker.update(T_current, time_current)
-        capture(0, time_current, T_current)
-
-        iteration = 0
-        while iteration < max_steps:
-            simulator.step(1)
-            iteration += 1
-            time_current = float(simulator.get_time())
-            T_current = simulator.get_temperature()
-            if iteration % metric_interval == 0:
-                tracker.update(T_current, time_current)
-            if snapshot_interval is not None and iteration % snapshot_interval == 0:
-                capture(iteration, time_current, T_current)
-            if stop_on_homogenization:
-                history = tracker.get_history()
-                if history:
-                    last = history[-1]
-                    variance = last.get("temperature_variance")
-                    variance_ok = (
-                        variance is not None
-                        and float(variance) <= homogenization_threshold
-                    )
-                    range_ok = False
-                    if (
-                        range_threshold is not None
-                        and last.get("temperature_max") is not None
-                        and last.get("temperature_min") is not None
-                    ):
-                        thermal_range = float(last["temperature_max"]) - float(
-                            last["temperature_min"]
-                        )
-                        range_ok = thermal_range <= range_threshold
-                    if variance_ok or range_ok:
-                        break
-
-        if snapshot_interval is not None and (
-            not snapshot_iterations or snapshot_iterations[-1] != iteration
-        ):
-            capture(iteration, time_current, T_current)
-
-        history = tracker.get_history()
-        tracker_summary = tracker.get_summary()
-        if not isinstance(tracker_summary, Mapping):
-            raise TypeError("get_summary() debe retornar un diccionario.")
-        if not isinstance(history, Sequence) or isinstance(history, (str, bytes)):
-            raise TypeError("get_history() debe retornar una lista de registros.")
-
-        summary = _base_summary(config_copy)
-        for key in (
-            "initial_variance",
-            "final_variance",
-            "final_gradient",
-            "homogenized",
-            "homogenization_time",
-            "effective_diffusivity",
-            "effective_diffusivity_r2",
-        ):
-            if key in tracker_summary:
-                summary[key] = tracker_summary[key]
-        summary["homogenized"] = bool(summary.get("homogenized", False))
-        if not summary["homogenized"]:
-            summary["homogenization_time"] = None
-        else:
-            h_time = summary.get("homogenization_time")
-            summary["homogenization_time"] = (
-                None if h_time is None else float(h_time)
-            )
-        for key in ("effective_diffusivity", "effective_diffusivity_r2"):
-            if summary.get(key) is not None:
-                summary[key] = float(summary[key])
-        mask_final = simulator.get_obstacles()
-        summary["density_actual"] = float(np.mean(mask_final)) if mask_final.size else 0.0
-        summary["final_time"] = float(time_current)
-        summary["status"] = "completed"
-        summary = {column: summary.get(column) for column in SUMMARY_COLUMNS}
-
-        if snapshot_interval is not None and snapshot_temperatures:
-            snapshots: dict[str, Any] | None = {
-                "temperature": np.stack(snapshot_temperatures, axis=0),
-                "mask": np.array(initial_mask, dtype=bool, copy=True),
-                "times": np.asarray(snapshot_times, dtype=np.float64),
-                "iterations": np.asarray(snapshot_iterations, dtype=np.int64),
-            }
-        else:
-            snapshots = None
-
-        result.update(
-            {
-                "summary": summary,
-                "timeseries": [copy.deepcopy(dict(record)) for record in history],
-                "snapshots": snapshots,
-            }
-        )
+        session = SimulationSession(config_copy, dependencies=resolved)
+        session.run_to_completion()
+        result.update(session.get_results())
         return result
     except Exception as exc:
         failed_summary = result.get("summary")
@@ -486,6 +301,7 @@ def run_experiment(
 
 def run_experiment_batch(
     plan: Mapping[str, Any] | Sequence[Mapping[str, Any]],
+    dependencies: ExperimentDependencies | Mapping[str, Any] | None = None,
     *,
     simulator_cls: Any | None = None,
     tracker_cls: Any | None = None,
@@ -499,6 +315,8 @@ def run_experiment_batch(
         Plan maestro (con ``base`` y ``design``) que se expande con
         ``expand_experiment_plan``, o una lista ya expandida de configuraciones
         individuales.
+    dependencies:
+        Conjunto explicito de dependencias (reales, provisionales o mixtas).
     simulator_cls, tracker_cls, validate_fn:
         Componentes a inyectar. Si se omiten se usan los reales. Para el flujo
         provisional con mocks, pasarlos explicitamente desde ``fixtures/``.
@@ -520,6 +338,7 @@ def run_experiment_batch(
     return [
         run_experiment(
             config,
+            dependencies,
             simulator_cls=simulator_cls,
             tracker_cls=tracker_cls,
             validate_fn=validate_fn,
