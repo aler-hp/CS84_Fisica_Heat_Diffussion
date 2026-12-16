@@ -170,6 +170,29 @@ núcleo numérico es exactamente el de `simulacion_difusion.py` (vectorizado con
 4. Mantener la interfaz incremental y el `reset` exacto con máscara.
 5. Añadir pruebas de aislamiento, barreras y reproducibilidad de semillas.
 
+## Algoritmos de distribución de obstáculos (implementación I1)
+
+Todas las distribuciones bloquean un número objetivo
+`n_target = round(density * N)` de celdas (acotado por las celdas no
+protegidas), retornan una máscara `bool` y garantizan que
+`protected_region` permanezca libre:
+
+- `random`: muestreo uniforme sin reemplazo sobre las celdas no protegidas con
+  `numpy.random.default_rng(seed)`. Reproducible con la misma semilla.
+- `ordered`: red cúbica periódica determinista. Se asigna a cada celda la
+  distancia cuadrática a su nodo más cercano de una red de espaciado
+  `h = (N / n_target)^(1/3)` y se bloquean las `n_target` celdas con menor
+  distancia (desempate por índice lineal). No usa `seed` y es completamente
+  reproducible.
+- `grouped`: cúmulos conexos (vecindad de seis caras). Desde semillas
+  aleatorias se expande cada cúmulo por su frontera con
+  `numpy.random.default_rng(seed)`, con tamaños acotados según la escala de la
+  malla. Reproducible con la misma semilla.
+
+Cuando la región protegida impide alcanzar la densidad solicitada, la densidad
+efectiva `mask.mean()` es menor que `density` y se documenta como
+`density_actual` en los resultados experimentales.
+
 ## Instrucciones para ejecutar sus pruebas
 
 ```bash
@@ -213,14 +236,14 @@ completar una funcionalidad, eliminar el `xfail` y verificar que la prueba pasa.
 
 ## Checklist de implementación
 
-- [ ] Revisar `contracts/model_spec.md` y `contracts/interfaces.md`.
-- [ ] Generalizar `update_temperature` a máscaras con celdas bloqueadas.
-- [ ] Implementar `random` reproducible y probar semillas.
-- [ ] Implementar `ordered` determinista.
-- [ ] Implementar `grouped` reproducible y con cúmulos.
-- [ ] Respetar `protected_region` en todas las distribuciones.
-- [ ] Integrar obstáculos en `from_config` (protección de región caliente).
-- [ ] Verificar getters inmutables y `reset` exacto con máscara.
-- [ ] Añadir pruebas de barrera aislante, energía y límites térmicos.
-- [ ] Convertir los `xfail` de `tests/test_simulation.py` en pruebas activas.
-- [ ] Actualizar `notebooks/simulation_demo.ipynb` y el README.
+- [x] Revisar `contracts/model_spec.md` y `contracts/interfaces.md`.
+- [x] Generalizar `update_temperature` a máscaras con celdas bloqueadas.
+- [x] Implementar `random` reproducible y probar semillas.
+- [x] Implementar `ordered` determinista.
+- [x] Implementar `grouped` reproducible y con cúmulos.
+- [x] Respetar `protected_region` en todas las distribuciones.
+- [x] Integrar obstáculos en `from_config` (protección de región caliente).
+- [x] Verificar getters inmutables y `reset` exacto con máscara.
+- [x] Añadir pruebas de barrera aislante, energía y límites térmicos.
+- [x] Convertir los `xfail` de `tests/test_simulation.py` en pruebas activas.
+- [x] Actualizar `notebooks/simulation_demo.ipynb` y el README.

@@ -73,8 +73,8 @@ Contrato:
 | Miembro | Entrada | Salida / efecto | Errores |
 |---|---|---|---|
 | `__init__` | Campo inicial `float64` 3D (°C), máscara booleana 3D, `dx` (m), `dt` (s), `D` (m²/s) | Inicializa estado; copia las entradas; `get_time() == 0.0` | `ValueError` formas/parámetros inválidos o `r > 1/6`; `TypeError` si `mask` no es booleana |
-| `from_config` | `Config` | Instancia con condición inicial y máscara generada | `ValueError` dominio no cúbico/tipo no soportado; `NotImplementedError` obstáculos (pendiente I1) |
-| `step(n=1)` | `n` entero `>= 0` | Avanza `n` pasos síncronos; `get_time()` aumenta `n·dt` | `TypeError`/`ValueError`; `NotImplementedError` si hay celdas bloqueadas (pendiente I1) |
+| `from_config` | `Config` | Instancia con condición inicial y máscara generada | `ValueError` dominio no cúbico, tipo no soportado o parámetros inválidos |
+| `step(n=1)` | `n` entero `>= 0` | Avanza `n` pasos síncronos; `get_time()` aumenta `n·dt` | `TypeError`/`ValueError` |
 | `get_temperature()` | — | Copia `float64` 3D del campo actual (°C) | — |
 | `get_obstacles()` | — | Copia booleana 3D de la máscara (`True` = bloqueada) | — |
 | `get_time()` | — | `float` en segundos | — |
@@ -82,14 +82,14 @@ Contrato:
 
 Requisitos: actualización síncrona, seis vecinos, fronteras adiabáticas,
 obstáculos aislantes, reproducibilidad con semilla, sin lógica de
-visualización/estadística/exportación. Estado en el repositorio base:
-constructor, `from_config` sin obstáculos, `step` sin obstáculos, getters y
-`reset` implementados; obstáculos pendientes.
+visualización/estadística/exportación. Estado: implementado por I1, incluido
+soporte completo de obstáculos y distribuciones reproducibles.
 
 ### `update_temperature(temperature, mask, r) -> np.ndarray`
 
-Auxiliar de actualización de un paso. Retorna un campo nuevo actualizado.
-`NotImplementedError` si `mask` contiene celdas bloqueadas (pendiente I1).
+Auxiliar de actualización de un paso. Retorna un campo nuevo actualizado;
+intercambia calor solo entre celdas libres vecinas y deja invariantes las
+bloqueadas. Implementado por I1.
 
 ### `generate_obstacles` (`src/simulation/obstacles.py`)
 
@@ -109,7 +109,8 @@ def generate_obstacles(
 - `seed`: entero para distribuciones estocásticas; ignorada por `"ordered"`.
 - `protected_region`: máscara booleana opcional de forma `shape`; las celdas
   `True` permanecen libres.
-- Retorna máscara booleana `shape`. Estado base: plantilla (`NotImplementedError`).
+- Retorna máscara booleana `shape`. Estado: implementado por I1 para las tres
+  distribuciones, con reproducibilidad y protección de `protected_region`.
 
 ### `central_hot_region(shape, dx, ambient, hot, region_size) -> np.ndarray`
 

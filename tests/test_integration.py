@@ -385,7 +385,6 @@ def test_pytest_marks_pending_functionality_as_xfail_or_skip(root):
     pending = [
         ("tests/test_validation.py", "NotImplementedError"),
         ("tests/test_analysis.py", "NotImplementedError"),
-        ("tests/test_simulation.py", "NotImplementedError"),
     ]
     for relative_path, token in pending:
         text = (root / relative_path).read_text(encoding="utf-8")

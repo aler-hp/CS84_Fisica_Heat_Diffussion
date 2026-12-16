@@ -1,12 +1,8 @@
-"""Pruebas basicas de la interfaz del simulador (I1).
-
-Las pruebas marcadas con ``xfail(strict=True)`` corresponden a funcionalidades
-que el repositorio base deja explicitamente pendientes a I1. Cuando I1 las
-implemente, esas pruebas pasaran a XPASS y fallaran de forma estricta para
-recordar que deben convertirse en pruebas normales.
-"""
+"""Pruebas de la interfaz y la fisica del simulador (I1)."""
 
 from __future__ import annotations
+
+import copy
 
 import numpy as np
 import pytest
@@ -183,38 +179,201 @@ def test_from_config_rejects_non_cubic_domain(configs_dir, load_json):
         HeatSimulator.from_config(config)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=NotImplementedError,
-    reason="I1 pendiente: generacion de obstaculos y actualizacion con celdas bloqueadas",
-)
-def test_from_config_with_obstacles_pending_i1(configs_dir, load_json):
+def test_from_config_with_obstacles(configs_dir, load_json):
     config = load_json(configs_dir / "pilot.json")
     assert config["obstacles"]["distribution"] == "random"
     assert config["obstacles"]["density"] > 0.0
-    HeatSimulator.from_config(config)
+
+    sim = HeatSimulator.from_config(config)
+    T = sim.get_temperature()
+    mask = sim.get_obstacles()
+
+    assert mask.dtype == np.bool_
+    assert mask.shape == T.shape
+    assert mask.any()
+    assert not mask[T == 80.0].any()  # region caliente protegida
+
+    expected = generate_obstacles(
+        T.shape,
+        config["obstacles"]["density"],
+        "random",
+        seed=config["obstacles"]["seed"],
+        protected_region=T == 80.0,
+    )
+    np.testing.assert_array_equal(mask, expected)
+
+    free_sum = float(T[~mask].sum())
+    blocked_initial = T[mask].copy()
+    sim.step(5)
+    T_after = sim.get_temperature()
+    assert float(T_after[~mask].sum()) == pytest.approx(free_sum, rel=1e-12)
+    np.testing.assert_array_equal(T_after[mask], blocked_initial)
+    assert sim.get_time() == pytest.approx(0.005)
+    assert float(T_after[~mask].max()) <= 80.0 + 1e-12
+    assert float(T_after[~mask].min()) >= 20.0 - 1e-12
+
+    sim.reset()
+    assert sim.get_time() == 0.0
+    np.testing.assert_array_equal(sim.get_temperature(), T)
+    np.testing.assert_array_equal(sim.get_obstacles(), mask)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=NotImplementedError,
-    reason="I1 pendiente: generate_obstacles",
-)
-def test_generate_obstacles_pending_i1():
+@pytest.mark.parametrize("distribution", ["random", "ordered", "grouped"])
+def test_from_config_obstacle_distributions_protect_hot_region(
+    configs_dir, load_json, distribution
+):
+    config = copy.deepcopy(load_json(configs_dir / "pilot.json"))
+    config["obstacles"]["distribution"] = distribution
+    if distribution == "ordered":
+        config["obstacles"]["seed"] = None
+    sim = HeatSimulator.from_config(config)
+    T = sim.get_temperature()
+    mask = sim.get_obstacles()
+    assert mask.any()
+    assert not mask[T == 80.0].any()
+    assert float(mask.mean()) == pytest.approx(0.20, abs=0.03)
+
+
+def test_generate_obstacles_basic_properties():
     mask = generate_obstacles((10, 10, 10), 0.2, "random", seed=42)
     assert mask.dtype == np.bool_
     assert mask.shape == (10, 10, 10)
+    assert int(mask.sum()) == 200
+    assert float(mask.mean()) == pytest.approx(0.2)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=NotImplementedError,
-    reason="I1 pendiente: intercambio termico solo entre celdas libres",
-)
-def test_update_with_obstacles_pending_i1(sample_fields):
+@pytest.mark.parametrize("distribution", ["random", "ordered", "grouped"])
+def test_generate_obstacles_respects_protected_region(distribution):
+    protected = np.zeros((10, 10, 10), dtype=bool)
+    protected[3:7, 3:7, 3:7] = True
+    mask = generate_obstacles(
+        (10, 10, 10), 0.2, distribution, seed=42, protected_region=protected
+    )
+    assert mask.dtype == np.bool_
+    assert mask.shape == (10, 10, 10)
+    assert not mask[protected].any()
+    assert int(mask.sum()) <= int((~protected).sum())
+
+
+@pytest.mark.parametrize("distribution", ["random", "grouped"])
+def test_obstacles_reproducible_with_seed(distribution):
+    first = generate_obstacles((12, 12, 12), 0.25, distribution, seed=123)
+    second = generate_obstacles((12, 12, 12), 0.25, distribution, seed=123)
+    other = generate_obstacles((12, 12, 12), 0.25, distribution, seed=124)
+    np.testing.assert_array_equal(first, second)
+    assert not np.array_equal(first, other)
+
+
+def test_ordered_obstacles_are_deterministic_and_seed_independent():
+    first = generate_obstacles((12, 12, 12), 0.2, "ordered", seed=None)
+    second = generate_obstacles((12, 12, 12), 0.2, "ordered", seed=999)
+    np.testing.assert_array_equal(first, second)
+    assert int(first.sum()) == int(round(0.2 * 12 * 12 * 12))
+
+
+def test_grouped_obstacles_form_clusters():
+    shape = (12, 12, 12)
+    random_mask = generate_obstacles(shape, 0.25, "random", seed=7)
+    grouped_mask = generate_obstacles(shape, 0.25, "grouped", seed=7)
+    assert int(grouped_mask.sum()) == int(random_mask.sum())
+
+    def adjacent_pairs(mask: np.ndarray) -> int:
+        pairs = (mask[1:, :, :] & mask[:-1, :, :]).sum()
+        pairs += (mask[:, 1:, :] & mask[:, :-1, :]).sum()
+        pairs += (mask[:, :, 1:] & mask[:, :, :-1]).sum()
+        return int(pairs)
+
+    assert adjacent_pairs(grouped_mask) > adjacent_pairs(random_mask)
+
+
+def test_generate_obstacles_edge_densities_and_validation():
+    empty = generate_obstacles((6, 6, 6), 0.0, "random", seed=1)
+    assert not empty.any()
+    full = generate_obstacles((6, 6, 6), 1.0, "ordered")
+    assert full.all()
+
+    with pytest.raises(ValueError):
+        generate_obstacles((6, 6), 0.1, "random")
+    with pytest.raises(ValueError):
+        generate_obstacles((6, 6, 6), -0.1, "random")
+    with pytest.raises(ValueError):
+        generate_obstacles((6, 6, 6), 1.1, "random")
+    with pytest.raises(ValueError):
+        generate_obstacles((6, 6, 6), np.nan, "random")
+    with pytest.raises(ValueError):
+        generate_obstacles((6, 6, 6), 0.1, "desconocida")
+    with pytest.raises(ValueError):
+        generate_obstacles(
+            (6, 6, 6), 0.1, "random", protected_region=np.zeros((6, 6, 6))
+        )
+
+
+def test_update_temperature_with_obstacles_isolates_and_conserves():
+    field = central_hot_region((9, 9, 9), 0.001, 20.0, 80.0, (0.003, 0.003, 0.003))
+    mask = np.zeros_like(field, dtype=bool)
+    mask[4, 4, 4] = True
+    mask[2:6, 6, 2:6] = True
+    field[mask] = 999.0  # valor basura que debe permanecer invariante
+    mask_before = mask.copy()
+
+    sim = HeatSimulator(field, mask, dx=0.001, dt=0.001, D=0.00011625)
+    initial = sim.get_temperature()
+    free_initial_sum = float(initial[~mask].sum())
+    free_min = float(initial[~mask].min())
+    free_max = float(initial[~mask].max())
+
+    sim.step(20)
+    updated = sim.get_temperature()
+    np.testing.assert_array_equal(sim.get_obstacles(), mask_before)
+    np.testing.assert_array_equal(updated[mask], initial[mask])
+    assert float(updated[~mask].sum()) == pytest.approx(free_initial_sum, rel=1e-11)
+    assert float(updated[~mask].min()) >= free_min - 1e-12
+    assert float(updated[~mask].max()) <= free_max + 1e-12
+
+
+def test_barrier_separates_domain_into_independent_regions(sample_fields):
+    field = sample_fields["barrier_field"]
+    mask = sample_fields["barrier_mask"]
+    sim = HeatSimulator(field, mask, dx=0.001, dt=0.001, D=0.00011625)
+    initial = sim.get_temperature()
+
+    sim.step(25)
+    updated = sim.get_temperature()
+
+    # Las celdas bloqueadas conservan su valor basura.
+    np.testing.assert_array_equal(updated[mask], initial[mask])
+    np.testing.assert_array_equal(updated[mask], 999.0)
+    # La barrera completa impide cualquier intercambio entre ambos lados.
+    np.testing.assert_allclose(updated[:2, :, :], 80.0, rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(updated[3:, :, :], 20.0, rtol=0.0, atol=1e-12)
+
+
+def test_update_temperature_with_obstacles_validation(sample_fields):
     field = sample_fields["hot_region_field"]
-    obstacle_mask = np.zeros_like(field, dtype=bool)
-    obstacle_mask[4, 4, 4] = True
-    sim = HeatSimulator(field, obstacle_mask, 0.001, 0.001, 0.00011625)
-    sim.step(1)
-    assert sim.get_obstacles()[4, 4, 4]
+    mask = np.zeros_like(field, dtype=bool)
+    mask[0, 0, 0] = True
+    with pytest.raises(ValueError):
+        update_temperature(field, mask, 0.2)
+    with pytest.raises(ValueError):
+        update_temperature(field, mask.astype(np.int8), 0.1)
+    with pytest.raises(ValueError):
+        update_temperature(field, np.zeros((3, 3, 3), dtype=bool), 0.1)
+
+
+def test_random_obstacle_simulation_preserves_bounds_and_energy():
+    field = central_hot_region((15, 15, 15), 0.001, 20.0, 80.0, (0.003, 0.003, 0.003))
+    protected = field == 80.0
+    mask = generate_obstacles(
+        field.shape, 0.3, "grouped", seed=17, protected_region=protected
+    )
+    sim = HeatSimulator(field, mask, dx=0.001, dt=0.001, D=0.00011625)
+    initial = sim.get_temperature()
+    free_sum = float(initial[~mask].sum())
+    sim.step(100)
+    updated = sim.get_temperature()
+    assert float(updated[~mask].sum()) == pytest.approx(free_sum, rel=1e-10)
+    np.testing.assert_array_equal(updated[mask], initial[mask])
+    assert float(updated[~mask].min()) >= 20.0 - 1e-12
+    assert float(updated[~mask].max()) <= 80.0 + 1e-12
+    # La dispersion del campo libre debe reducirse con la difusion.
+    assert updated[~mask].std() < initial[~mask].std()

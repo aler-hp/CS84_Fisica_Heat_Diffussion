@@ -1,24 +1,18 @@
-"""Simulador de difusion termica 3D mediante autómata celular sincrono.
+"""Simulador de difusion termica 3D mediante automata celular sincrono.
 
 Autor de la implementacion definitiva: I1.
-Estado en el repositorio base: IMPLEMENTACION PROVISIONAL DE REFERENCIA.
 
 El nucleo numerico sin obstaculos se reutiliza de la segunda entrega
 (``simulacion_difusion.py``): actualizacion sincrona, seis vecinos ortogonales,
 condiciones de frontera adiabaticas (``np.pad(..., mode="edge")``) y
-estabilidad ``r = D * dt / dx**2 <= 1/6``.
-
-Pendiente para I1
------------------
-- Actualizacion con celdas bloqueadas (intercambio solo entre celdas libres).
-- Generacion de obstaculos (ver ``obstacles.py``).
-- Pruebas de aislamiento, conservacion de energia con obstaculos y
-  distribuciones espaciales.
+estabilidad ``r = D * dt / dx**2 <= 1/6``. La generalizacion con obstaculos
+intercambia calor unicamente entre celdas libres vecinas; las celdas
+bloqueadas conservan su valor y actuan como fronteras adiabaticas internas.
 
 Decisiones de diseno
 --------------------
-- ``get_temperature()``, ``get_obstacles()`` y ``get_history``-like getters
-  retornan copias para evitar modificar el estado interno por accidente.
+- ``get_temperature()``, ``get_obstacles()`` y ``get_time()`` retornan
+  copias/valores para evitar modificar el estado interno por accidente.
 - ``reset()`` restaura exactamente el campo y la mascara iniciales.
 - Este modulo NO contiene visualizacion, ni metricas, ni exportacion.
 """
@@ -59,18 +53,20 @@ def update_temperature(
 
     Raises
     ------
-    NotImplementedError
-        Si la mascara contiene celdas bloqueadas, porque la actualizacion con
-        obstaculos esta pendiente de implementacion por I1.
     ValueError
         Si las formas no coinciden, la mascara no es booleana o ``r`` viola
         la condicion de estabilidad.
 
     Notas
     -----
-    Para una mascara completamente libre se aplica el mismo nucleo vectorizado
-    de la segunda entrega. Las fronteras externas son adiabaticas mediante
-    ``np.pad(temperature, 1, mode="edge")``.
+    En celdas libres se aplica
+
+    ``T_i^{n+1} = T_i^n + r * sum_{j libre}(T_j^n - T_i^n)``
+
+    con frontera adiabatica externa (``np.pad(temperature, 1, mode="edge")``)
+    y flujo nulo hacia celdas bloqueadas. Las celdas bloqueadas permanecen
+    invariantes. Para una mascara completamente libre se usa el mismo nucleo
+    exacto de la segunda entrega.
     """
     temperature = np.asarray(temperature)
     mask = np.asarray(mask)
@@ -87,28 +83,42 @@ def update_temperature(
         raise ValueError(
             f"r={r:.6g} viola la condicion de estabilidad r <= 1/6."
         )
-    if np.any(mask):
-        # TODO(I1): implementar el intercambio termico unicamente entre
-        # celdas libres vecinas. Las celdas bloqueadas no deben intercambiar
-        # calor con sus vecinas ni modificar su propio valor.
-        raise NotImplementedError(
-            "La actualizacion con celdas bloqueadas esta pendiente: "
-            "responsabilidad de I1."
-        )
 
     t = np.asarray(temperature, dtype=np.float64)
-    # Nucleo vectorizado reutilizado de simulacion_difusion.py (segunda entrega).
-    padded = np.pad(t, 1, mode="edge")
-    neighbours = (
-        padded[2:, 1:-1, 1:-1] + padded[:-2, 1:-1, 1:-1]
-        + padded[1:-1, 2:, 1:-1] + padded[1:-1, :-2, 1:-1]
-        + padded[1:-1, 1:-1, 2:] + padded[1:-1, 1:-1, :-2]
+    if not np.any(mask):
+        # Nucleo vectorizado reutilizado de simulacion_difusion.py (segunda entrega).
+        padded = np.pad(t, 1, mode="edge")
+        neighbours = (
+            padded[2:, 1:-1, 1:-1] + padded[:-2, 1:-1, 1:-1]
+            + padded[1:-1, 2:, 1:-1] + padded[1:-1, :-2, 1:-1]
+            + padded[1:-1, 1:-1, 2:] + padded[1:-1, 1:-1, :-2]
+        )
+        return t + r * (neighbours - 6.0 * t)
+
+    # Generalizacion con obstaculos: se suma solo la diferencia con vecinos
+    # libres; los vecinos bloqueados no aportan (flujo nulo).
+    padded_t = np.pad(t, 1, mode="edge")
+    padded_free = ~np.pad(mask, 1, mode="edge")
+    neighbour_slices = (
+        (slice(2, None), slice(1, -1), slice(1, -1)),
+        (slice(None, -2), slice(1, -1), slice(1, -1)),
+        (slice(1, -1), slice(2, None), slice(1, -1)),
+        (slice(1, -1), slice(None, -2), slice(1, -1)),
+        (slice(1, -1), slice(1, -1), slice(2, None)),
+        (slice(1, -1), slice(1, -1), slice(None, -2)),
     )
-    return t + r * (neighbours - 6.0 * t)
+    exchange = np.zeros_like(t)
+    for slices in neighbour_slices:
+        neighbour_t = padded_t[slices]
+        neighbour_free = padded_free[slices]
+        exchange += np.where(neighbour_free, neighbour_t - t, 0.0)
+
+    updated = t + r * exchange
+    return np.where(mask, t, updated)
 
 
 class HeatSimulator:
-    """Autómata celular termico tridimensional con actualizacion sincrona.
+    """Automata celular termico tridimensional con actualizacion sincrona.
 
     Parametros
     ----------
@@ -189,18 +199,17 @@ class HeatSimulator:
     def from_config(cls, config: Mapping[str, Any]) -> "HeatSimulator":
         """Construye un simulador a partir de un diccionario de configuracion.
 
-        En el repositorio base esta implementado el caso sin obstaculos
-        (``obstacles.distribution == "none"`` o ``density == 0``), que
-        reproduce la configuracion de referencia de la segunda entrega. Los
-        obstaculos requieren ``generate_obstacles`` (pendiente de I1).
+        Deriva ``dx`` de ``domain_size / grid_shape`` (exigiendo celdas
+        cubicas), construye la condicion inicial ``central_hot_region`` y la
+        mascara de obstaculos segun ``obstacles``. Si
+        ``protect_hot_region`` es verdadero, la region caliente inicial se
+        pasa como ``protected_region`` a ``generate_obstacles``.
 
         Raises
         ------
         ValueError
-            Si el dominio no tiene celdas cubicas o la condicion inicial no es
-            soportada.
-        NotImplementedError
-            Si la configuracion solicita obstaculos.
+            Si el dominio no tiene celdas cubicas, la condicion inicial no es
+            soportada o los parametros de obstaculos son invalidos.
         """
         domain = config["domain"]
         grid_shape = tuple(int(v) for v in domain["grid_shape"])
@@ -228,7 +237,7 @@ class HeatSimulator:
         initial = config["initial_conditions"]
         if initial["type"] != "central_hot_region":
             raise ValueError(
-                "Tipo de condicion inicial no soportado en la plantilla base: "
+                "Tipo de condicion inicial no soportado: "
                 f"{initial['type']!r}."
             )
         temperature = central_hot_region(
@@ -270,8 +279,6 @@ class HeatSimulator:
         ------
         ValueError
             Si ``n`` no es un entero no negativo.
-        NotImplementedError
-            Si la mascara contiene celdas bloqueadas (pendiente I1).
         """
         if isinstance(n, bool) or not isinstance(n, Integral):
             raise TypeError("n debe ser un entero.")
