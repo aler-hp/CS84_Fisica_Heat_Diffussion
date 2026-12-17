@@ -29,7 +29,9 @@ python fixtures/generate_fixtures.py --output-dir /ruta/alternativa
 
 La generación es determinista: mismos archivos CSV/JSON y mismos arreglos en
 el NPZ. La semilla maestra es fija y cada ejecución usa
-`numpy.random.default_rng(20261215 + índice)`.
+`numpy.random.default_rng(20261215 + índice)`. Los valores flotantes de los CSV
+se serializan con 12 dígitos significativos para que la salida byte a byte sea
+estable entre versiones de Python/NumPy.
 
 ## `sample_fields.npz`
 

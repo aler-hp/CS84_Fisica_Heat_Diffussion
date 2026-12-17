@@ -37,6 +37,9 @@ from simulation.initial_conditions import central_hot_region  # noqa: E402
 
 MASTER_SEED = 20261215
 N_STEPS_SYNTHETIC = 2000  # t = 0 .. 2.0 s con dt = 0.001 s
+# Precision acotada para que la serializacion de fixtures sinteticos sea estable
+# entre versiones de Python/NumPy y no cambie por diferencias en el ultimo bit.
+FIXTURE_FLOAT_PRECISION = 12
 
 
 def _fmt(value: Any) -> str:
@@ -51,7 +54,7 @@ def _fmt(value: Any) -> str:
         number = float(value)
         if math.isnan(number):
             return ""
-        return format(number, ".15g")
+        return format(number, f".{FIXTURE_FLOAT_PRECISION}g")
     return str(value)
 
 
