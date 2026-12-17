@@ -24,7 +24,8 @@ simulation: {dt: float (s), max_time: float (s),
 initial_conditions: {type: str ("central_hot_region"),
                      ambient_temperature: float (°C),
                      hot_temperature: float (°C),
-                     hot_region_size: [float, float, float] m}
+                     hot_region_size: [float, float, float] m,
+                     maintain_hot_temperature: bool (opcional, por defecto false)}
 obstacles: {distribution: str ("none" | "random" | "ordered" | "grouped"),
             density: float (fracción [0, 1]),
             seed: int | null,
@@ -37,7 +38,12 @@ evaluation: {homogenization_threshold: float (K²),
 ```
 
 `dx` se deriva como `domain_size[i] / grid_shape[i]`; las celdas deben ser
-cúbicas. Ejemplo canónico: `contracts/input_example.json`.
+cúbicas. Ejemplo canónico: `contracts/input_example.json` (sin
+`maintain_hot_temperature`, equivalente a `false`). Las configuraciones
+anteriores que omiten el campo conservan exactamente su comportamiento y las
+45 configuraciones oficiales no lo modifican. La GUI expresa
+`hot_region_size` en celdas (`count_i * dx`) y valida enteros positivos que no
+excedan la malla.
 
 ## 2. I1 — Simulador (`simulation`)
 
@@ -52,6 +58,9 @@ class HeatSimulator:
         dx: float,
         dt: float,
         D: float,
+        *,
+        fixed_temperature_mask: np.ndarray | None = None,
+        fixed_temperature: float | None = None,
     ) -> None: ...
 
     @classmethod
@@ -66,6 +75,11 @@ class HeatSimulator:
     def get_time(self) -> float: ...
 
     def reset(self) -> None: ...
+
+    # Propiedades opcionales V0.9.3:
+    # maintain_hot_temperature: bool
+    # fixed_temperature: float | None
+    # fixed_temperature_mask: np.ndarray | None (copia)
 ```
 
 Contrato:
@@ -85,11 +99,13 @@ obstáculos aislantes, reproducibilidad con semilla, sin lógica de
 visualización/estadística/exportación. Estado: implementado por I1, incluido
 soporte completo de obstáculos y distribuciones reproducibles.
 
-### `update_temperature(temperature, mask, r) -> np.ndarray`
+### `update_temperature(temperature, mask, r, *, fixed_temperature_mask=None, fixed_temperature=None) -> np.ndarray`
 
 Auxiliar de actualización de un paso. Retorna un campo nuevo actualizado;
 intercambia calor solo entre celdas libres vecinas y deja invariantes las
-bloqueadas. Implementado por I1.
+bloqueadas. Los argumentos opcionales de temperatura fija aplican la fuente
+permanente en cada paso físico (las celdas bloqueadas tienen prioridad y no se
+modifican). Implementado por I1.
 
 ### `generate_obstacles` (`src/simulation/obstacles.py`)
 
@@ -149,10 +165,12 @@ Retorna `(len(times), nx, ny, nz)` `float64` con la expansión de modos coseno
 
 RMSE sobre celdas libres (`mask == False`) si se proporciona máscara. Implementado.
 
-### `check_energy_conservation(initial_temperature, final_temperature, mask=None, rtol=1e-10, atol=1e-8) -> dict`
+### `check_energy_conservation(initial_temperature, final_temperature, mask=None, rtol=1e-10, atol=1e-8, *, maintain_hot_temperature=False) -> dict`
 
-Retorna `{"passed", "initial_sum", "final_sum", "absolute_error",
-"relative_error", "tolerance", "message"}`. Implementado.
+Retorna `{"passed", "applicable", "initial_sum", "final_sum",
+"absolute_error", "relative_error", "tolerance", "message"}`. Con
+`maintain_hot_temperature=True` la comprobación no es aplicable:
+`applicable=False`, `passed=None` y el mensaje lo indica. Implementado.
 
 ### `check_temperature_bounds(temperature, initial_min, initial_max, mask=None, atol=1e-9) -> dict`
 
@@ -219,10 +237,17 @@ class MetricsTracker:
     def get_history(self) -> list[dict[str, Any]]: ...
     def get_summary(self) -> dict[str, Any]: ...
     def reset(self) -> None: ...
+    # Propiedades V0.9.3:
+    # maintain_hot_temperature: bool
+    # effective_diffusivity_applicable: bool
 ```
 
 Estado: implementado por I3 (todas las funciones espaciales/temporales y
-`MetricsTracker` con historial, resumen seguro y `reset`).
+`MetricsTracker` con historial, resumen seguro y `reset`). Con
+`maintain_hot_temperature = true`, la varianza, el gradiente y la
+homogenización se siguen registrando; `effective_diffusivity` y
+`effective_diffusivity_r2` se reportan como `None` porque la fuente permanente
+introduce energía y el segundo momento no equivale a difusión libre.
 
 ## 5. I4 — Experimentación (`experimentation`)
 

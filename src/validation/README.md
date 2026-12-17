@@ -36,3 +36,9 @@ Las siete funciones públicas originales conservan sus firmas. Los detalles de l
 - Convergencia: órdenes cercanos a 2 al refinar dx y dt proporcionalmente a dx²; cerca de 1 al refinar dt a dx fijo frente a la solución semidiscreta.
 
 `results/validation/summary.json` registra los parámetros, resultados y estado global. El informe de apoyo para incorporar al documento científico está en `results/validation/Informe_I2.md`. Las pruebas utilizan casos controlados y no demuestran exactitud frente a mediciones de laboratorio.
+
+## Modo de fuente térmica permanente (V0.9.3)
+
+- `validate_config` acepta `initial_conditions.maintain_hot_temperature` booleano (ausente = `false`) y rechaza tamaños de región caliente no positivos, fuera del dominio o que excedan las celdas de la malla.
+- Con fuente activa emite advertencias de no aplicabilidad: la conservación de energía térmica no es criterio válido, la difusividad efectiva del segundo momento no equivale a difusión libre y estas simulaciones quedan fuera del diseño oficial de 45 ejecuciones.
+- `check_energy_conservation(..., maintain_hot_temperature=True)` devuelve `applicable=False`, `passed=None` y mensaje explícito. Las comprobaciones de límites térmicos y aislamiento de obstáculos siguen siendo válidas.

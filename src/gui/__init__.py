@@ -1,4 +1,4 @@
-"""GUI interactiva de simulacion y visualizacion 3D (I4 V0.9).
+"""GUI interactiva de simulacion y visualizacion 3D (I4 V0.9.3).
 
 PySide6, PyVista y PyVistaQt son dependencias opcionales: importar este
 paquete o ``experimentation`` no las requiere. ``launch`` importa la interfaz
@@ -37,12 +37,18 @@ def launch(
         print(MISSING_PYSIDE6_MESSAGE)
         return 1
 
+    from .theme import build_stylesheet
     from .window import MainWindow
 
     app = QApplication.instance()
     if app is None:
         app = QApplication(list(argv) if argv is not None else list(sys.argv))
         app.setApplicationName("Heat Diffusion Modular")
-    window = MainWindow(dependencies=dependencies)
+    try:
+        app.setStyle("Fusion")
+    except Exception:  # noqa: BLE001 - estilo opcional
+        pass
+    app.setStyleSheet(build_stylesheet())
+    window = MainWindow(dependencies=dependencies, auto_prepare=True)
     window.show()
     return int(app.exec())

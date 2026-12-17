@@ -2,18 +2,25 @@
 
 ## Objetivo
 
-Interfaz gráfica V0.9 estable con **PySide6**, **PyVista** y **PyVistaQt** para
+Interfaz gráfica V0.9.2 estable con **PySide6**, **PyVista** y **PyVistaQt** para
 configurar, validar, inicializar y ejecutar de forma interactiva simulaciones
 individuales, visualizar el campo térmico tridimensional y analizar métricas
 temporales generadas por I3. La ejecución experimental por terminal no
 requiere ninguna biblioteca gráfica.
 
 V0.8 refinó presentación, capacidad de respuesta, rendimiento y robustez sin
-cambiar el modelo científico ni añadir nuevas métricas. V0.9 consolida la
+cambiar el modelo científico ni añadir nuevas métricas. V0.9 consolidó la
 integración definitiva con los módulos reales I1–I5, los escenarios de
 demostración en `configs/demo/`, la guía `docs/demonstration.md` y el informe
-`results/readiness/final_integration_report.json`. No incluye ejecución
-gráfica de lotes ni nuevas métricas científicas.
+`results/readiness/final_integration_report.json`. V0.9.1 rediseña la
+apariencia (tema oscuro, tres paneles, barra de reproducción, estado compacto)
+e incorpora modos de visualización sólido/transparente/térmico con volumen
+discreto (`docs/gui_redesign_v0_9_1.md`). V0.9.2 refina el visor (ejes en mm,
+cuadrícula sutil y conmutable, paleta azul–cian–amarillo–rojo, transparencia
+adaptativa suavizada por defecto), compacta la barra de controles con botones
+3D/XY/XZ/YZ, permite ocultar el panel izquierdo y mejora la tipografía de
+métricas (`docs/gui_refinement_v0_9_2.md`). No incluye ejecución gráfica de
+lotes ni nuevas métricas científicas.
 
 ## Estructura
 
@@ -21,10 +28,13 @@ gráfica de lotes ni nuevas métricas científicas.
 src/gui/
 ├── __init__.py        # launch() perezoso y GuiController
 ├── controller.py      # configuración, estados, sesión, métricas y exportación (sin Qt)
-├── controls.py        # paneles de configuración, simulación y visualización
-├── window.py          # ventana principal, QTimer no bloqueante y eventos
-├── visualization.py   # visor PyVista/PyVistaQt y controles visuales
+├── controls.py        # configuración, controles visuales y barra de reproducción
+├── window.py          # ventana principal, QTimer no bloqueante, estado y registro
+├── visualization.py   # visor PyVista/PyVistaQt, modos y opacidad térmica
 ├── metrics_panel.py   # métricas instantáneas y gráficas temporales (I3)
+├── theme.py           # paleta centralizada, QSS y colores de gráficas
+├── icons.py           # iconos SVG embebidos recolorables
+├── assets/            # SVG auxiliares para QSS (flechas, check)
 └── README.md
 app.py                 # punto de entrada python app.py
 tests/test_controller.py     # estados, avance, reset, métricas y exportación
@@ -52,35 +62,38 @@ python app.py
 
 ## Flujo de uso
 
-1. Ajustar la configuración en el panel izquierdo (el panel de ejecución está
-   separado en su propio grupo).
-2. Pulsar **«Preparar simulación»**: se valida con I2, se crea
-   `SimulationSession` en `t = 0` y se muestra el campo inicial en el visor.
-3. Usar los controles de ejecución:
-   - **Iniciar**: comienza la evolución temporal (`Preparada → En ejecución`).
-   - **Pausar**: detiene temporalmente sin modificar campo ni máscara
-     (`En ejecución → Pausada`).
-   - **Reanudar**: continúa desde el estado actual (`Pausada → En ejecución`).
+1. Ajustar la configuración en el panel izquierdo (las secciones «Opciones
+   avanzadas (malla)» y «Condiciones físicas» están colapsadas por defecto).
+   Al abrir `python app.py` se prepara automáticamente el caso base, sin iniciar
+   la evolución temporal.
+2. Pulsar el único botón principal **«Preparar simulación»**: valida con I2,
+   crea `SimulationSession` en `t = 0` y muestra el campo inicial en el visor.
+3. Usar la barra de reproducción situada bajo el visor:
+   - **Reiniciar**: recupera exactamente el campo y la máscara originales sin
+     regenerar obstáculos.
+   - **Play/Pausa dinámico**: un único botón cambia icono, tooltip y acción
+     (`Iniciar`, `Pausar`, `Reanudar`) según el estado.
    - **Avanzar paso**: ejecuta exactamente una iteración en estado `Preparada`
      o `Pausada`.
-   - **Reiniciar**: llama a `SimulationSession.reset()` y recupera exactamente
-     el campo y la máscara originales sin regenerar obstáculos.
    - **Velocidad**: `0.25×`, `0.5×`, `1×`, `2×`, `4×`. Modifica únicamente
      las iteraciones procesadas por tick de cálculo; nunca cambia
      `simulation.dt` ni la física.
-   - **Exportar resultados**: habilitado solo en estado `Finalizada`; usa el
-     exportador V0.3 y no sobrescribe directorios con resultados previos.
-4. El panel derecho muestra métricas y gráficas; el panel inferior muestra
-   estado, validaciones, dependencias y mensajes.
+   - **Exportar**: botón compacto y **Archivo → Exportar resultados…**; se
+     habilita solo en estado `Finalizada`, usa el exportador V0.3 y no
+     sobrescribe directorios con resultados previos.
+4. La barra de estado compacta muestra estado, validación, procedencia de
+   dependencias y acceso al registro desplegable. Los errores críticos quedan
+   visibles en una banda de alerta. El panel derecho muestra métricas en
+   tarjetas y las gráficas temporales.
 
 ## Estados de la GUI
 
-| Estado | Etiqueta | Controles de ejecución |
+| Estado | Etiqueta | Controles de reproducción |
 |---|---|---|
-| `unprepared` | Sin preparar | Configuración editable; ejecución deshabilitada. |
-| `prepared` | Preparada | Iniciar, Avanzar paso y Reiniciar habilitados; configuración editable (si cambia, la sesión se invalida). |
-| `running` | En ejecución | Pausar y Reiniciar habilitados; pasos/velocidad según estado; parámetros físicos/geométricos bloqueados; controles visuales habilitados. |
-| `paused` | Pausada | Reanudar, Avanzar paso y Reiniciar habilitados; parámetros bloqueados; controles visuales habilitados. |
+| `unprepared` | Sin preparar | Configuración editable; botón dinámico de reproducción deshabilitado. |
+| `prepared` | Preparada | Botón dinámico «Iniciar», Avanzar paso y Reiniciar habilitados; configuración editable (si cambia, la sesión se invalida). |
+| `running` | En ejecución | Botón dinámico «Pausar» y Reiniciar habilitados; pasos/velocidad según estado; parámetros bloqueados; controles visuales habilitados. |
+| `paused` | Pausada | Botón dinámico «Reanudar», Avanzar paso y Reiniciar habilitados; parámetros bloqueados; controles visuales habilitados. |
 | `finished` | Finalizada | Exportar y Reiniciar habilitados; configuración editable para iniciar otra preparación. |
 | `error` | Error | Se informa el error; sin sesión activa o conservando la escena; configuración editable para corregir. |
 
@@ -119,12 +132,13 @@ en ejecución o pausa). El menú **Simulación → Descartar sesión** vuelve a
 Valores mostrados (tomados de `get_current_metrics`, `get_metrics_summary` y
 `get_history` de la sesión; la GUI no recalcula métricas):
 
-- tiempo físico y tiempo máximo, iteración actual y total, progreso;
-- temperaturas mínima, máxima y promedio en celdas libres;
+- temperatura media, mínima y máxima en celdas libres;
 - varianza espacial y gradiente térmico medio;
 - estado de homogenización, tiempo de homogenización y difusividad efectiva
   (con `R²` si está disponible);
-- gráficas temporales de varianza y gradiente reutilizando el historial de I3.
+- tiempo físico, iteración y progreso en la barra de reproducción;
+- gráficas temporales de varianza y gradiente reutilizando el historial de I3,
+  con estado vacío «Sin datos» cuando no hay historial.
 
 Los valores no disponibles se muestran como `—` o «No disponible», nunca como
 cero. La actualización de las gráficas está limitada por
@@ -310,6 +324,52 @@ Cobertura principal:
   queda recomendada antes de exponer. El lote oficial de 45 no se ejecuta en
   esta etapa.
 
+## Rediseño visual y transparencia térmica (V0.9.1)
+
+- **Tema:** paleta centralizada y QSS global en `theme.py`; iconos SVG en
+  `icons.py` + `assets/`; gráficas Matplotlib con fondo oscuro y estado vacío.
+- **Distribución:** tres paneles redimensionables (~23/55/22 %), secciones
+  colapsables cerradas por defecto, único botón «Preparar simulación», barra de
+  reproducción con botón dinámico bajo el visor, barra de estado compacta con
+  registro desplegable (`Ctrl+L`) y alerta persistente para errores críticos.
+- **Visualización:** modos sólido (superficie exterior), transparente (slider de
+  opacidad) y térmico (opacidad según temperatura, absoluto o adaptativo con
+  sensibilidad e insignia «Adaptativo»). Para observar celdas internas se
+  construye una malla discreta de cubos por celda libre reutilizando el actor y
+  la escala fija; los obstáculos conservan malla, visibilidad y opacidad
+  independientes.
+- **Rendimiento y límites:** en `25³` la preparación GUI tarda ~0.20–0.22 s
+  (offscreen); la malla de volumen se limita a 150 000 celdas libres y por
+  encima se usa la superficie exterior en transparente/térmico. Detalles,
+  fórmulas, mediciones y capturas:
+  `docs/gui_redesign_v0_9_1.md`, `docs/gui_refinement_v0_9_2.md`,
+  `results/gui_redesign/` y `results/gui_redesign_v092/`.
+- **Inicio:** `python app.py` prepara automáticamente el caso base sin iniciar
+  la evolución, con modo térmico adaptativo por defecto.
+
+## Refinamiento visual V0.9.2
+
+- **Ejes en mm:** la geometría se muestra en milímetros mediante escala visual
+  de actores (`m → mm`), sin cambiar `dx` ni los datos internos; formato de
+  marcas adaptado al dominio y títulos `x/y/z (mm)`. Cuadrícula sutil y
+  conmutable (`Ctrl+G`) conservando orientación XYZ.
+- **Paleta:** azul–cian–amarillo–rojo (`#2563EB → #22D3EE → #FDE047 → #F97316
+  → #DC2626`), elegida frente a `inferno`/`turbo` por el contraste del extremo
+  frío sobre el fondo oscuro y la diferenciación de obstáculos grises.
+- **Transparencia:** absoluta basada en el intervalo inicial; adaptativa basada
+  en el contraste actual con suavizado temporal (`alpha = 0.25`), umbral de
+  ruido y opacidad uniforme baja en campos casi uniformes. Térmico adaptativo
+  es el valor por defecto de la demostración.
+- **Controles:** barra de dos filas con cámara agrupada, botones `3D/XY/XZ/YZ`,
+  selector de corte solo en cortes, controles del modo activo y obstáculos
+  deshabilitados si no existen. Panel izquierdo inicial ~19 %, ocultable con
+  `Ctrl+B` o el botón de barra lateral.
+- **Métricas:** sans-serif 15 px, cifras tabulares (`tnum`), notación científica
+  para valores muy pequeños y corrección del desbordamiento horizontal.
+- **Evaluación real:** `scripts/evaluate_visual_diffusion.py` genera hojas de
+  contacto para `0.000–0.350 s` en caso base y distribuciones al 20/30 %;
+  resultados en `results/gui_redesign_v092/evaluation/`.
+
 ## Limitaciones pendientes (V1.0)
 
 - Sin ejecución gráfica de lotes experimentales (sigue en la CLI).
@@ -324,3 +384,27 @@ Cobertura principal:
 - Los tiempos `render_cycle_ms` del benchmark offscreen incluyen eventos de
   pintado de Qt/VTK y son ruidosos; las decisiones de optimización se apoyan
   también en `temperature_fetch_ms`, `viewer_scene_ms`, gráficas y memoria.
+
+## V0.9.3 — Condiciones térmicas avanzadas
+
+- La sección **Opciones avanzadas** (cerrada por defecto) incluye tres controles
+  numéricos de la región caliente inicial en celdas (`Tamaño X/Y/Z`, 5×5×5 por
+  defecto) y la casilla **Mantener temperatura de la región caliente**
+  (desactivada por defecto). Los tamaños se limitan a enteros positivos que no
+  excedan la malla; las dimensiones físicas se derivan de `dx` y se guardan en
+  `initial_conditions.hot_region_size`. El generador I1 `central_hot_region`
+  mantiene la región centrada y la protección frente a obstáculos.
+- Al activar la casilla se escribe
+  `initial_conditions.maintain_hot_temperature = true`; el backend de I1 fija
+  esas celdas a `initial_conditions.hot_temperature` en cada iteración física
+  (las celdas bloqueadas nunca cambian). La GUI solo configura la opción.
+- Indicador discreto «● Fuente térmica permanente activa» en el panel izquierdo
+  y aviso en el panel de métricas; la difusividad efectiva se muestra como
+  «No aplicable (fuente térmica)». La validación de I2 advierte que la
+  conservación de energía, la difusividad efectiva y la pertenencia al diseño
+  oficial no son aplicables.
+- Cargar/guardar/restablecer conserva ambas opciones; los controles se bloquean
+  durante ejecución y pausa y la rejilla/visor se adaptan automáticamente al
+  nuevo tamaño. Configuraciones sin el campo mantienen el comportamiento previo.
+- Pruebas: `tests/test_simulation.py`, `tests/test_validation.py`,
+  `tests/test_metrics.py`, `tests/test_configuration.py` y `tests/test_gui.py`.

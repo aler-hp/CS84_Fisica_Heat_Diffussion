@@ -241,3 +241,52 @@ def test_convergence_decreases_with_expected_order(configs_dir,load_json):
     assert 1.8<smooth['observed_orders'][0]<2.2
     temporal=temporal_study(bundle['stable'])
     assert all(.95<p<1.1 for p in temporal['observed_orders'])
+
+def test_maintain_hot_temperature_validation_and_energy_not_applicable():
+    import copy
+    from experimentation import get_default_config
+
+    config = copy.deepcopy(get_default_config("baseline"))
+    config["initial_conditions"]["maintain_hot_temperature"] = True
+    result = validate_config(config)
+    assert result["valid"] is True, result["errors"]
+    warnings = " ".join(result["warnings"]).lower()
+    assert "conservación de energía" in warnings
+    assert "difusividad efectiva" in warnings
+    assert "diseño experimental oficial" in warnings
+
+    bad = copy.deepcopy(config)
+    bad["initial_conditions"]["maintain_hot_temperature"] = "sí"
+    result_bad = validate_config(bad)
+    assert result_bad["valid"] is False
+    assert any("maintain_hot_temperature" in e for e in result_bad["errors"])
+
+    for invalid_size in ([0.0, 0.005, 0.005], [-0.001, 0.005, 0.005], [0.03, 0.005, 0.005]):
+        invalid = copy.deepcopy(config)
+        invalid["initial_conditions"]["hot_region_size"] = invalid_size
+        assert validate_config(invalid)["valid"] is False
+
+    a = np.full((3, 3, 3), 20.0)
+    b = a.copy()
+    b[1, 1, 1] = 21.0
+    applicable = check_energy_conservation(a, b)
+    assert applicable["passed"] is False
+    assert applicable["applicable"] is True
+    source_result = check_energy_conservation(
+        a, b, maintain_hot_temperature=True
+    )
+    assert source_result["passed"] is None
+    assert source_result["applicable"] is False
+    assert "no aplicable" in source_result["message"].lower()
+
+
+def test_validation_legacy_config_without_new_key_is_unchanged():
+    import copy
+    from experimentation import get_default_config
+
+    config = copy.deepcopy(get_default_config("baseline"))
+    assert "maintain_hot_temperature" not in config["initial_conditions"]
+    result = validate_config(config)
+    assert result["valid"] is True
+    assert result["errors"] == []
+    assert not any("fuente térmica" in w.lower() for w in result["warnings"])

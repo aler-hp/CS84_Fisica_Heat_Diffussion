@@ -37,7 +37,9 @@ Los parámetros derivados se incluyen solo cuando pueden calcularse.
 5. Estabilidad `r = D · dt / dx² <= 1/6` (error si se supera; advertencia si
    `r > 0.99/6`).
 6. Condición inicial `central_hot_region`: temperaturas finitas con
-   `hot > ambient`, `hot_region_size` positivo y contenido en el dominio.
+   `hot > ambient`, `hot_region_size` positivo, contenido en el dominio y sin
+   exceder las celdas de la malla; `maintain_hot_temperature` opcional debe ser
+   booleano (ausente equivale a `false`).
 7. Obstáculos: distribución en `{none, random, ordered, grouped}`, densidad
    como fracción en `[0, 1]`, semilla entera para `random`/`grouped`
    (`ordered` admite `null`), `none` exige densidad `0`, y
@@ -47,6 +49,12 @@ Los parámetros derivados se incluyen solo cuando pueden calcularse.
    `[t0, t1]` con `0 <= t0 < t1 <= max_time`.
 
 Reglas adicionales: semilla entera no negativa; error si no queda ninguna celda libre; advertencia si la región caliente necesita redondeo, si la densidad se reduce por protección o si no cabe un paso temporal completo. Se conserva la densidad efectiva que produce I1.
+
+Con `maintain_hot_temperature = true` la validación acepta la configuración
+pero emite advertencias explícitas: la conservación de energía térmica no es
+aplicable, la difusividad efectiva basada en el segundo momento no debe
+interpretarse como difusión libre y la simulación no forma parte del diseño
+experimental oficial de 45 ejecuciones.
 
 ### Casos de prueba esperados
 
@@ -98,8 +106,10 @@ claves indicadas. Las funciones están implementadas y las entradas incompatible
 - `absolute_error = |sum_final − sum_inicial|`.
 - `relative_error = absolute_error / max(|sum_inicial|, eps)`.
 - Criterio: `absolute_error <= atol + rtol · |sum_inicial|`.
-- Claves: `passed, initial_sum, final_sum, absolute_error, relative_error,
-  tolerance, message`.
+- Claves: `passed, applicable, initial_sum, final_sum, absolute_error,
+  relative_error, tolerance, message`.
+- Con `maintain_hot_temperature=True` retorna `applicable=False`,
+  `passed=None` y mensaje de no aplicabilidad (la fuente introduce energía).
 
 ### `check_temperature_bounds(temperature, initial_min, initial_max, mask=None, atol=1e-9)`
 

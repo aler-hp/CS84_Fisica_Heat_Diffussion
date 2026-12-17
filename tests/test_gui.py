@@ -469,7 +469,7 @@ def test_default_baseline_loaded_in_controls(window_factory, qapp):
     from PySide6.QtWidgets import QDoubleSpinBox, QSpinBox
 
     assert len(panel.findChildren(QDoubleSpinBox)) == 2  # densidad y max_time
-    assert len(panel.findChildren(QSpinBox)) == 4  # semilla y Nx/Ny/Nz
+    assert len(panel.findChildren(QSpinBox)) == 7  # semilla, Nx/Ny/Nz y región caliente X/Y/Z
 
 
 def test_controls_synchronize_with_configuration_and_distribution_state(
@@ -781,34 +781,35 @@ def test_simulation_controls_state_transitions_and_config_block(
     config_panel = window.config_panel
 
     assert controller.state == "unprepared"
-    assert panel.start_button.isEnabled() is False
-    assert panel.pause_button.isEnabled() is False
-    assert panel.resume_button.isEnabled() is False
+    assert panel.play_pause_button.isEnabled() is False
+    assert panel.play_pause_button.icon().isNull() is False
     assert panel.step_button.isEnabled() is False
-    assert panel.reset_button.isEnabled() is False
+    assert panel.restart_button.isEnabled() is False
     assert panel.export_button.isEnabled() is False
     assert panel.speed_combo.isEnabled() is True
+    # Existe un único botón dinámico de reproducción (los alias apuntan a él).
+    assert panel.start_button is panel.play_pause_button
+    assert panel.pause_button is panel.play_pause_button
+    assert panel.resume_button is panel.play_pause_button
 
     window.prepare_simulation()
     qapp.processEvents()
     assert controller.state == "prepared"
-    assert panel.start_button.isEnabled() is True
-    assert panel.pause_button.isEnabled() is False
-    assert panel.resume_button.isEnabled() is False
+    assert panel.play_pause_button.isEnabled() is True
+    assert panel.play_pause_button.toolTip() == "Iniciar simulación"
     assert panel.step_button.isEnabled() is True
-    assert panel.reset_button.isEnabled() is True
+    assert panel.restart_button.isEnabled() is True
     assert panel.export_button.isEnabled() is False
     assert config_panel.is_editable is True
     assert window.action_prepare.isEnabled() is True
 
-    panel.start_button.click()
+    panel.play_pause_button.click()
     qapp.processEvents()
     assert controller.state == "running"
     assert window._compute_timer.isActive() is True
     assert window._render_timer.isActive() is True
-    assert panel.start_button.isEnabled() is False
-    assert panel.pause_button.isEnabled() is True
-    assert panel.resume_button.isEnabled() is False
+    assert panel.play_pause_button.isEnabled() is True
+    assert panel.play_pause_button.toolTip() == "Pausar simulación"
     assert panel.step_button.isEnabled() is False
     assert panel.export_button.isEnabled() is False
     # Parametros fisicos/geometricos bloqueados en ejecucion.
@@ -822,13 +823,13 @@ def test_simulation_controls_state_transitions_and_config_block(
     if window.visualization_panel is not None:
         assert window.visualization_panel.controls.view_combo.isEnabled() is True
 
-    panel.pause_button.click()
+    panel.play_pause_button.click()
     qapp.processEvents()
     assert controller.state == "paused"
     assert window._compute_timer.isActive() is False
     assert window._render_timer.isActive() is False
-    assert panel.pause_button.isEnabled() is False
-    assert panel.resume_button.isEnabled() is True
+    assert panel.play_pause_button.isEnabled() is True
+    assert panel.play_pause_button.toolTip() == "Reanudar simulación"
     assert panel.step_button.isEnabled() is True
     assert config_panel.is_editable is False
     iteration_paused = controller.session.get_iteration()
@@ -847,22 +848,23 @@ def test_simulation_controls_state_transitions_and_config_block(
     assert controller.session.get_iteration() == iteration_paused + 1
     assert config_panel.is_editable is False
 
-    panel.resume_button.click()
+    panel.play_pause_button.click()
     qapp.processEvents()
     assert controller.state == "running"
     assert window._compute_timer.isActive() is True
-    panel.pause_button.click()
+    assert panel.play_pause_button.toolTip() == "Pausar simulación"
+    panel.play_pause_button.click()
     qapp.processEvents()
     assert controller.state == "paused"
 
-    panel.reset_button.click()
+    panel.restart_button.click()
     qapp.processEvents()
     assert controller.state == "prepared"
     assert controller.session.get_iteration() == 0
     assert controller.session.get_time() == pytest.approx(0.0)
     assert config_panel.is_editable is True
-    assert panel.start_button.isEnabled() is True
-    assert panel.resume_button.isEnabled() is False
+    assert panel.play_pause_button.isEnabled() is True
+    assert panel.play_pause_button.toolTip() == "Iniciar simulación"
     assert window.metrics_panel.iteration_label.text().startswith("0 /")
 
     window.action_discard.trigger()
@@ -1383,3 +1385,747 @@ def test_gui_launch_message_when_pyside6_missing(monkeypatch, capsys):
     output = capsys.readouterr().out.lower()
     assert "pyside6" in output
     assert "pip install" in output
+
+# ---------------------------------------------------------------------------
+# Rediseño visual V0.9.1
+# ---------------------------------------------------------------------------
+
+
+def test_v091_dark_theme_palette_and_stylesheet(window_factory, qapp):
+    from gui.theme import PALETTE, build_stylesheet
+
+    expected = {
+        "bg": "#191D24",
+        "panel": "#232932",
+        "viewer": "#10151D",
+        "control": "#303844",
+        "border": "#38414D",
+        "text": "#E1E7EF",
+        "text_muted": "#A5B0BF",
+        "accent": "#79ADF0",
+        "primary": "#376EB5",
+    }
+    for key, value in expected.items():
+        assert PALETTE[key] == value
+    qss = build_stylesheet()
+    for token in (
+        *expected.values(),
+        "QMenu",
+        "QComboBox",
+        "QSlider",
+        "QSpinBox",
+        "QToolTip",
+        "QScrollBar",
+        "QPushButton",
+    ):
+        assert token in qss
+
+    window = window_factory()
+    window.show()
+    qapp.processEvents()
+    assert window.styleSheet() == qss
+    if window.visualization_panel is not None:
+        background = window.visualization_panel.viewer.plotter.renderer.GetBackground()
+        expected_rgb = (
+            int(expected["viewer"][1:3], 16) / 255.0,
+            int(expected["viewer"][3:5], 16) / 255.0,
+            int(expected["viewer"][5:7], 16) / 255.0,
+        )
+        assert background == pytest.approx(expected_rgb, abs=1e-3)
+
+
+def test_v091_three_panel_layout_and_playback_bar(window_factory, qapp):
+    window = window_factory()
+    window.resize(1280, 820)
+    window.show()
+    qapp.processEvents()
+
+    assert window.horizontal_splitter.count() == 3
+    sizes = window.horizontal_splitter.sizes()
+    total = sum(sizes)
+    assert total > 0
+    ratios = [size / total for size in sizes]
+    assert 0.18 <= ratios[0] <= 0.205
+    assert 0.57 <= ratios[1] <= 0.63
+    assert 0.18 <= ratios[2] <= 0.23
+    assert window.horizontal_splitter.widget(0) is window.config_scroll
+    assert window.config_scroll.widget().objectName() == "leftPanel"
+    assert window.horizontal_splitter.widget(1) is window.center_frame
+    assert window.center_frame.objectName() == "centerPanel"
+    assert window.metrics_scroll.widget() is window.metrics_panel
+    assert window.playback_panel is window.simulation_panel
+    assert window.playback_panel.objectName() == "playbackBar"
+    if window.visualization_panel is not None:
+        center_layout = window.center_frame.layout()
+        assert center_layout.indexOf(window.visualization_panel) >= 0
+        assert center_layout.indexOf(window.playback_panel) > center_layout.indexOf(
+            window.visualization_panel
+        )
+
+    # Barra de reproducción y alias únicos de progreso/tiempo/iteración.
+    panel = window.playback_panel
+    assert panel.time_label is window.metrics_panel.time_label
+    assert panel.iteration_label is window.metrics_panel.iteration_label
+    assert panel.progress_bar is window.metrics_panel.progress_bar
+    assert panel.progress_label is window.metrics_panel.progress_label
+    assert hasattr(window.action_export, "trigger")
+    assert panel.export_button.toolTip()
+    for button in (
+        panel.restart_button,
+        panel.play_pause_button,
+        panel.step_button,
+        panel.export_button,
+    ):
+        assert button.icon().isNull() is False
+        assert button.toolTip()
+
+
+def test_v091_collapsible_sections_and_single_prepare_button(
+    window_factory, qapp
+):
+    from PySide6.QtWidgets import QPushButton
+
+    window = window_factory()
+    window.show()
+    qapp.processEvents()
+    panel = window.config_panel
+    assert panel.advanced_section.is_expanded() is False
+    assert panel.advanced_section.content.isHidden() is True
+    assert panel.physical_section.is_expanded() is False
+    assert panel.physical_section.content.isHidden() is True
+    assert panel.physical_section.header_button.text() == "Condiciones físicas"
+    panel.physical_section.header_button.click()
+    qapp.processEvents()
+    assert panel.physical_section.is_expanded() is True
+    assert panel.physical_section.content.isHidden() is False
+    panel.physical_section.header_button.click()
+    qapp.processEvents()
+    assert panel.physical_section.is_expanded() is False
+
+    buttons = panel.findChildren(QPushButton)
+    assert buttons == [panel.prepare_button]
+    assert not hasattr(panel, "validate_button")
+    assert "Preparar simulación" in panel.prepare_button.text()
+    assert panel.prepare_button.objectName() == "primaryButton"
+    assert panel.prepare_button.toolTip()
+
+
+def test_v091_auto_prepare_baseline_without_running(window_factory, qapp):
+    window = window_factory(auto_prepare=True)
+    window.show()
+    qapp.processEvents()
+    assert window.controller.state == "prepared"
+    assert window.controller.session is not None
+    assert window._compute_timer.isActive() is False
+    assert window._render_timer.isActive() is False
+    assert "preparada" in window.status_label.text().lower()
+    assert "correcta" in window.validation_label.text().lower()
+    assert window.playback_panel.play_pause_button.isEnabled() is True
+    assert (
+        window.playback_panel.play_pause_button.toolTip()
+        == "Iniciar simulación"
+    )
+    if window.visualization_panel is not None:
+        viewer = window.visualization_panel.viewer
+        assert viewer.is_initialized is True
+        assert viewer.volume_mesh is not None
+        assert viewer.display_mode == "thermal"
+    assert window.metrics_panel.temperature_mean_label.text() != "—"
+    assert window.metrics_panel.history_length >= 1
+
+
+def test_v091_status_bar_log_panel_and_critical_alert(
+    window_factory, qapp, tmp_path
+):
+    window = window_factory()
+    window.show()
+    qapp.processEvents()
+    assert window.status_label.isVisible() is True
+    assert window.validation_label.isVisible() is True
+    assert window.dependencies_label.isVisible() is True
+    assert window.log_toggle_button.isVisible() is True
+    assert window.log_panel.isHidden() is True
+    assert window.vertical_splitter.count() == 2
+
+    window.log_toggle_button.click()
+    qapp.processEvents()
+    assert window.log_panel.isHidden() is False
+    assert window.log_visible is True
+    assert window.messages_view.isVisible() is True
+    assert window.action_toggle_log.isChecked() is True
+    window.log_close_button.click()
+    qapp.processEvents()
+    assert window.log_panel.isHidden() is True
+    assert window.action_toggle_log.isChecked() is False
+    window.action_toggle_log.trigger()
+    qapp.processEvents()
+    assert window.log_visible is True
+
+    valid = _short_interactive_config(max_time=0.012)
+    invalid = copy.deepcopy(valid)
+    invalid["simulation"]["dt"] = 0.01
+    invalid_path = tmp_path / "invalid_v091.json"
+    save_config(invalid, invalid_path)
+    valid_path = tmp_path / "valid_v091.json"
+    save_config(valid, valid_path)
+
+    assert window.load_config_file(invalid_path) is True
+    qapp.processEvents()
+    assert window.alert_banner.isHidden() is True
+    result = window.prepare_simulation()
+    qapp.processEvents()
+    assert result["ok"] is False
+    # El error crítico queda visible aunque el registro esté contraído.
+    window.set_log_visible(False)
+    qapp.processEvents()
+    assert window.log_panel.isHidden() is True
+    assert window.alert_banner.isHidden() is False
+    assert "inestable" in window.alert_banner.text().lower()
+    assert window.alert_banner.isVisible() is True
+
+    assert window.load_config_file(valid_path) is True
+    qapp.processEvents()
+    assert window.alert_banner.isHidden() is True
+
+
+def test_v091_metrics_panel_empty_graph_state(qapp):
+    from gui.metrics_panel import MetricsPanel
+
+    panel = MetricsPanel(graph_interval_s=100.0)
+    panel.show()
+    qapp.processEvents()
+    assert panel.variance_empty_text.get_visible() is True
+    assert panel.gradient_empty_text.get_visible() is True
+    assert panel.variance_empty_text.get_text() == "Sin datos"
+    snapshot = {
+        "prepared": True,
+        "time": 0.0,
+        "max_time": 2.0,
+        "iteration": 0,
+        "max_iterations": 2000,
+        "progress": 0.0,
+        "temperature_min": 20.0,
+        "temperature_max": 80.0,
+        "temperature_mean": 20.5,
+        "temperature_variance": 28.0,
+        "thermal_gradient": 200.0,
+        "homogenized": False,
+        "homogenization_time": None,
+        "effective_diffusivity": None,
+    }
+    panel.update_metrics(snapshot, history=[], force=True)
+    assert panel.variance_empty_text.get_visible() is True
+    panel.update_metrics(
+        snapshot,
+        history=[
+            {
+                "time": 0.0,
+                "temperature_variance": 28.0,
+                "thermal_gradient": 200.0,
+            }
+        ],
+        force=True,
+    )
+    assert panel.variance_empty_text.get_visible() is False
+    assert panel.gradient_empty_text.get_visible() is False
+    assert len(panel.variance_line.get_xdata()) == 1
+    panel.clear()
+    qapp.processEvents()
+    assert panel.variance_empty_text.get_visible() is True
+    assert len(panel.variance_line.get_xdata()) == 0
+    panel.close()
+
+def test_v091_thermal_controls_modes_badge_and_obstacle_opacity(
+    window_factory, qapp
+):
+    controller = GuiController(
+        config=_short_interactive_config(
+            max_time=0.012,
+            distribution="random",
+            density=0.15,
+            seed=42,
+        )
+    )
+    window = window_factory(controller=controller, auto_prepare=True)
+    window.show()
+    qapp.processEvents()
+    assert window.visualization_panel is not None
+    controls = window.visualization_panel.controls
+    viewer = window.visualization_panel.viewer
+    assert controls.display_mode == "thermal"
+    assert controls.thermal_controls.isHidden() is False
+    assert controls.transparent_controls.isHidden() is True
+    assert viewer.obstacle_actor is not None
+
+    controls.display_mode_combo.setCurrentIndex(
+        controls.display_mode_combo.findData("transparent")
+    )
+    qapp.processEvents()
+    assert viewer.display_mode == "transparent"
+    assert controls.transparent_controls.isHidden() is False
+    assert controls.thermal_controls.isHidden() is True
+    controls.opacity_slider.setValue(42)
+    qapp.processEvents()
+    assert viewer.opacity == pytest.approx(0.42)
+    assert viewer.field_actor.GetProperty().GetOpacity() == pytest.approx(0.42)
+    obstacle_field_opacity = viewer.field_actor.GetProperty().GetOpacity()
+    controls.obstacle_opacity_slider.setValue(30)
+    qapp.processEvents()
+    assert viewer.obstacle_opacity == pytest.approx(0.30)
+    assert viewer.obstacle_actor.GetProperty().GetOpacity() == pytest.approx(0.30)
+    assert viewer.field_actor.GetProperty().GetOpacity() == pytest.approx(
+        obstacle_field_opacity
+    )
+    controls.obstacles_checkbox.setChecked(False)
+    qapp.processEvents()
+    assert viewer.obstacle_actor.GetVisibility() == 0
+    assert viewer.field_actor.GetVisibility() == 1
+
+    controls.display_mode_combo.setCurrentIndex(
+        controls.display_mode_combo.findData("thermal")
+    )
+    qapp.processEvents()
+    assert viewer.display_mode == "thermal"
+    assert controls.thermal_controls.isHidden() is False
+    controls.thermal_behavior_combo.setCurrentIndex(
+        controls.thermal_behavior_combo.findData("adaptive")
+    )
+    qapp.processEvents()
+    assert viewer.thermal_behavior == "adaptive"
+    assert controls.thermal_mode_badge.text() == "Adaptativo"
+    assert controls.thermal_mode_badge.objectName() == "adaptiveBadge"
+    controls.sensitivity_slider.setValue(200)
+    qapp.processEvents()
+    assert viewer.thermal_sensitivity == pytest.approx(2.0)
+    assert controls.sensitivity_label.text() == "200 %"
+    # Los controles visuales no modifican la configuración ni la sesión.
+    assert controller.state == "prepared"
+    assert controller.revision >= 0
+
+# ---------------------------------------------------------------------------
+# Refinamiento V0.9.2
+# ---------------------------------------------------------------------------
+
+
+def test_v092_compact_view_buttons_grid_obstacles_and_panel_toggle(
+    window_factory, qapp
+):
+    window = window_factory(auto_prepare=True)
+    window.resize(1280, 820)
+    window.show()
+    qapp.processEvents()
+    assert window.visualization_panel is not None
+    controls = window.visualization_panel.controls
+    viewer = window.visualization_panel.viewer
+
+    # La barra tiene dos filas compactas y botones de vista visibles.
+    assert controls.layout().count() == 2
+    assert controls.view_combo.isVisible() is False
+    assert controls.view_3d_button.isChecked() is True
+    for button in (
+        controls.view_3d_button,
+        controls.view_xy_button,
+        controls.view_xz_button,
+        controls.view_yz_button,
+    ):
+        assert button.isVisible() is True
+        assert button.isEnabled() is True
+        assert button.toolTip()
+    assert controls.slice_slider.isVisible() is False
+    assert controls.slice_label.isVisible() is False
+
+    # Sin obstáculos, los controles de obstáculos quedan deshabilitados.
+    assert controls.obstacles_available is False
+    assert controls.obstacles_checkbox.isEnabled() is False
+    assert controls.obstacle_opacity_slider.isEnabled() is False
+    assert "no contiene obstáculos" in controls.obstacles_checkbox.toolTip().lower()
+    assert viewer.obstacle_actor is None
+
+    # Botones compactos de corte y selector de posición visible solo en cortes.
+    controls.view_xy_button.click()
+    qapp.processEvents()
+    assert viewer.mode == "slice"
+    assert viewer.slice_axis == "XY"
+    assert controls.current_view_mode() == "XY"
+    assert controls.view_xy_button.isChecked() is True
+    assert controls.slice_slider.isVisible() is True
+    assert controls.slice_label.isVisible() is True
+    assert " / " in controls.slice_label.text()
+    controls.slice_slider.setValue(3)
+    qapp.processEvents()
+    assert viewer.slice_index == 3
+    assert "3 /" in controls.slice_label.text()
+    controls.view_xz_button.click()
+    qapp.processEvents()
+    assert viewer.slice_axis == "XZ"
+    controls.view_3d_button.click()
+    qapp.processEvents()
+    assert viewer.mode == "full"
+    assert controls.slice_slider.isVisible() is False
+    assert controls.slice_label.isVisible() is False
+
+    # Cuadrícula conmutable sin perder los ejes ni el indicador de orientación.
+    bounds_actor = viewer.bounds_axes_actor
+    assert bounds_actor is not None
+    assert viewer.grid_visible is True
+    assert bounds_actor.GetDrawXGridlines() is True
+    controls.grid_toggle_button.click()
+    qapp.processEvents()
+    assert viewer.grid_visible is False
+    assert bounds_actor.GetDrawXGridlines() is False
+    assert bounds_actor.GetVisibility() == 1
+    assert window.action_toggle_grid.isChecked() is False
+    window.action_toggle_grid.trigger()
+    qapp.processEvents()
+    assert viewer.grid_visible is True
+    assert controls.grid_toggle_button.isChecked() is True
+    assert bounds_actor.GetDrawXGridlines() is True
+
+    # Ocultar el panel izquierdo amplía el visor y se puede restaurar.
+    assert window.config_visible is True
+    assert controls.config_toggle_button.isChecked() is True
+    before_width = window.center_frame.width()
+    controls.config_toggle_button.click()
+    qapp.processEvents()
+    assert window.config_visible is False
+    assert window.config_scroll.isHidden() is True
+    assert window.action_toggle_config.isChecked() is False
+    assert window.center_frame.width() > before_width
+    window.action_toggle_config.trigger()
+    qapp.processEvents()
+    assert window.config_visible is True
+    assert window.config_scroll.isHidden() is False
+    assert controls.config_toggle_button.isChecked() is True
+    assert window.action_toggle_config.shortcut().toString() == "Ctrl+B"
+
+
+def test_v092_obstacle_controls_enabled_with_obstacles(
+    window_factory, qapp
+):
+    controller = GuiController(
+        config=_short_interactive_config(
+            max_time=0.012,
+            distribution="random",
+            density=0.20,
+            seed=42,
+        )
+    )
+    window = window_factory(controller=controller, auto_prepare=True)
+    window.show()
+    qapp.processEvents()
+    controls = window.visualization_panel.controls
+    viewer = window.visualization_panel.viewer
+    assert viewer.obstacle_actor is not None
+    assert controls.obstacles_available is True
+    assert controls.obstacles_checkbox.isEnabled() is True
+    assert controls.obstacle_opacity_slider.isEnabled() is True
+    assert controls.obstacle_opacity == pytest.approx(0.55)
+    assert viewer.obstacle_opacity == pytest.approx(0.55)
+    controls.obstacles_checkbox.setChecked(False)
+    qapp.processEvents()
+    assert controls.obstacle_opacity_slider.isEnabled() is False
+    assert viewer.obstacle_actor.GetVisibility() == 0
+    controls.obstacles_checkbox.setChecked(True)
+    qapp.processEvents()
+    assert controls.obstacle_opacity_slider.isEnabled() is True
+    controls.obstacle_opacity_slider.setValue(35)
+    qapp.processEvents()
+    assert viewer.obstacle_actor.GetProperty().GetOpacity() == pytest.approx(0.35)
+    assert viewer.obstacle_actor.GetProperty().GetColor() == pytest.approx(
+        (139 / 255.0, 149 / 255.0, 165 / 255.0), abs=1e-3
+    )
+
+
+def test_v092_metrics_sans_serif_tabular_and_scientific_values(qapp):
+    from PySide6.QtGui import QFontInfo
+
+    from gui.metrics_panel import MetricsPanel
+
+    panel = MetricsPanel(graph_interval_s=100.0)
+    panel.show()
+    qapp.processEvents()
+    label = panel.temperature_mean_label
+    assert "Segoe UI" in label.styleSheet()
+    assert "15px" in label.styleSheet()
+    assert QFontInfo(label.font()).fixedPitch() is False
+    assert len(label.font().featureTags()) >= 1
+    snapshot = {
+        "prepared": True,
+        "time": 0.1,
+        "max_time": 2.0,
+        "iteration": 100,
+        "max_iterations": 2000,
+        "progress": 0.05,
+        "temperature_mean": 20.48,
+        "temperature_min": 20.0,
+        "temperature_max": 21.0,
+        "temperature_variance": 1.25e-7,
+        "thermal_gradient": 2.5e-5,
+        "homogenized": True,
+        "homogenization_time": 0.3305,
+        "effective_diffusivity": 5e-8,
+        "effective_diffusivity_r2": 0.99,
+    }
+    panel.update_metrics(snapshot, history=[], force=True)
+    assert panel.variance_label.text() == "1.250e-07 K²"
+    assert panel.gradient_label.text() == "2.500e-05 K/m"
+    assert "e" in panel.effective_diffusivity_label.text().lower()
+    assert panel.temperature_mean_label.text() == "20.480 °C"
+    assert panel.homogenization_label.text() == "Homogeneizada"
+    assert panel.homogenization_time_label.text() == "0.3305 s"
+    zero_snapshot = dict(snapshot)
+    zero_snapshot["temperature_variance"] = 0.0
+    zero_snapshot["thermal_gradient"] = 0.0
+    panel.update_metrics(zero_snapshot, history=[], force=True)
+    assert panel.variance_label.text() == "0.0000 K²"
+    assert panel.gradient_label.text() == "0.0000 K/m"
+    panel.close()
+
+# ---------------------------------------------------------------------------
+# V0.9.3: región caliente avanzada y fuente térmica permanente
+# ---------------------------------------------------------------------------
+
+
+def _source_config(*, max_time: float = 0.010, density: float = 0.15) -> dict:
+    config = _short_interactive_config(
+        shape=(7, 7, 7),
+        max_time=max_time,
+        distribution="random",
+        density=density,
+        seed=42,
+    )
+    config["initial_conditions"]["hot_region_size"] = [0.005, 0.005, 0.005]
+    config["initial_conditions"]["maintain_hot_temperature"] = True
+    return config
+
+
+def test_v093_advanced_hot_region_controls_sync_and_prepare(
+    window_factory, qapp
+):
+    from PySide6.QtWidgets import QCheckBox, QSpinBox
+
+    window = window_factory()
+    window.show()
+    qapp.processEvents()
+    panel = window.config_panel
+    assert panel.advanced_section.is_expanded() is False
+    assert panel.advanced_section.content.isHidden() is True
+    assert isinstance(panel.hot_region_x_spin, QSpinBox)
+    assert isinstance(panel.hot_region_y_spin, QSpinBox)
+    assert isinstance(panel.hot_region_z_spin, QSpinBox)
+    assert panel.hot_region_x_spin.value() == 5
+    assert panel.hot_region_y_spin.value() == 5
+    assert panel.hot_region_z_spin.value() == 5
+    assert isinstance(panel.maintain_hot_temperature_checkbox, QCheckBox)
+    assert panel.maintain_hot_temperature_checkbox.isChecked() is False
+    assert panel.maintain_hot_temperature_checkbox.text() == (
+        "Mantener temperatura de la región caliente"
+    )
+    assert panel.source_indicator.isHidden() is True
+    assert panel.hot_x_spin is panel.hot_region_x_spin
+    assert panel.hot_y_spin is panel.hot_region_y_spin
+    assert panel.hot_z_spin is panel.hot_region_z_spin
+
+    panel.advanced_section.header_button.click()
+    qapp.processEvents()
+    panel.hot_region_x_spin.setValue(3)
+    panel.hot_region_y_spin.setValue(5)
+    panel.hot_region_z_spin.setValue(7)
+    qapp.processEvents()
+    assert window.controller.config["initial_conditions"][
+        "hot_region_size"
+    ] == pytest.approx([0.003, 0.005, 0.007])
+    assert window.controller.state == "unprepared"
+    panel.maintain_hot_temperature_checkbox.setChecked(True)
+    qapp.processEvents()
+    assert window.controller.config["initial_conditions"][
+        "maintain_hot_temperature"
+    ] is True
+    assert panel.source_indicator.isHidden() is False
+    assert "fuente térmica" in panel.source_indicator.text().lower()
+
+    prepared = window.prepare_simulation()
+    qapp.processEvents()
+    assert prepared["ok"] is True
+    controller = window.controller
+    assert controller.session is not None
+    assert controller.session.maintain_hot_temperature is True
+    assert controller.session.simulator.maintain_hot_temperature is True
+    assert controller.session.simulator.fixed_temperature == pytest.approx(80.0)
+    fixed_mask = controller.session.simulator.fixed_temperature_mask
+    assert fixed_mask is not None
+    assert int(fixed_mask.sum()) == 3 * 5 * 7
+    temperature = controller.get_initial_temperature()
+    assert int((temperature == 80.0).sum()) == 3 * 5 * 7
+    if window.visualization_panel is not None:
+        np.testing.assert_allclose(
+            window.visualization_panel.viewer.current_temperature, temperature
+        )
+    assert (
+        window.metrics_panel.effective_diffusivity_label.text()
+        == "No aplicable (fuente térmica)"
+    )
+    assert window.metrics_panel.source_warning_label.isHidden() is False
+    messages = window.messages_view.toPlainText().lower()
+    assert "conservación de energía" in messages
+    assert "fuente térmica permanente" in messages
+
+    # Paso manual: la región fija permanece a 80 °C y el entorno se calienta.
+    window.step_simulation()
+    qapp.processEvents()
+    stepped = controller.get_current_temperature()
+    np.testing.assert_allclose(stepped[fixed_mask], 80.0, rtol=0.0, atol=1e-12)
+    assert np.any(stepped[(~fixed_mask) & (temperature == 20.0)] > 20.0)
+    if window.visualization_panel is not None:
+        np.testing.assert_allclose(
+            window.visualization_panel.viewer.current_temperature, stepped
+        )
+
+
+def test_v093_source_locks_editing_and_pause_resume_reset(
+    window_factory, qapp
+):
+    controller = GuiController(config=_source_config(max_time=0.050))
+    window = window_factory(controller=controller)
+    window.show()
+    qapp.processEvents()
+    panel = window.config_panel
+    assert window.prepare_simulation()["ok"] is True
+    qapp.processEvents()
+    assert (
+        window.metrics_panel.effective_diffusivity_label.text()
+        == "No aplicable (fuente térmica)"
+    )
+    window.start_simulation()
+    qapp.processEvents()
+    assert controller.state == "running"
+    for widget in (
+        panel.hot_region_x_spin,
+        panel.hot_region_y_spin,
+        panel.hot_region_z_spin,
+        panel.maintain_hot_temperature_checkbox,
+    ):
+        assert widget.isEnabled() is False
+    with pytest.raises(RuntimeError):
+        controller.set_maintain_hot_temperature(False)
+    with pytest.raises(RuntimeError):
+        controller.set_hot_region_cells(3, 3, 3)
+    controller.advance_running(max_iterations=2, time_budget_s=1.0)
+    window.pause_simulation()
+    qapp.processEvents()
+    assert controller.state == "paused"
+    assert panel.hot_region_x_spin.isEnabled() is False
+    assert panel.maintain_hot_temperature_checkbox.isEnabled() is False
+    window.resume_simulation()
+    qapp.processEvents()
+    assert controller.state == "running"
+    controller.advance_running(max_iterations=1, time_budget_s=1.0)
+    window.pause_simulation()
+    qapp.processEvents()
+    masked_temp = controller.get_current_temperature()
+    # Reinicio: recupera campo inicial y mantiene la fuente activa.
+    window.reset_simulation()
+    qapp.processEvents()
+    assert controller.state == "prepared"
+    assert controller.session.get_iteration() == 0
+    fixed_mask = controller.session.simulator.fixed_temperature_mask
+    reset_temp = controller.get_current_temperature()
+    np.testing.assert_allclose(reset_temp[fixed_mask], 80.0, rtol=0.0, atol=1e-12)
+    assert int((reset_temp == 80.0).sum()) == 125
+    assert panel.hot_region_x_spin.isEnabled() is True
+    assert panel.maintain_hot_temperature_checkbox.isEnabled() is True
+    assert controller.session.simulator.maintain_hot_temperature is True
+    assert masked_temp.shape == reset_temp.shape
+
+
+def test_v093_load_save_reset_hot_region_and_invalid_gui_values(
+    window_factory, qapp, tmp_path
+):
+    custom = _internal_custom_config()
+    custom["initial_conditions"]["hot_region_size"] = [0.002, 0.003, 0.004]
+    custom["initial_conditions"]["maintain_hot_temperature"] = True
+    source = tmp_path / "source_custom.json"
+    save_config(custom, source)
+    window = window_factory()
+    window.show()
+    qapp.processEvents()
+    assert window.load_config_file(source) is True
+    qapp.processEvents()
+    panel = window.config_panel
+    assert panel.hot_region_x_spin.value() == 2  # dx = 0.001
+    assert panel.hot_region_y_spin.value() == 3
+    assert panel.hot_region_z_spin.value() == 4
+    assert panel.hot_region_x_spin.maximum() == 25
+    assert panel.maintain_hot_temperature_checkbox.isChecked() is True
+    assert panel.source_indicator.isHidden() is False
+
+    target = tmp_path / "source_saved.json"
+    assert window.save_config_file(target) is True
+    saved = json.loads(target.read_text(encoding="utf-8"))
+    assert saved["initial_conditions"] == custom["initial_conditions"]
+
+    # Restablecer vuelve al caso base sin fuente y con región 5x5x5.
+    window.action_reset.trigger()
+    qapp.processEvents()
+    assert panel.hot_region_x_spin.value() == 5
+    assert panel.maintain_hot_temperature_checkbox.isChecked() is False
+    assert panel.source_indicator.isHidden() is True
+    assert window.controller.config == get_default_config("baseline")
+
+    # Reducir la malla recorta la región caliente y actualiza los máximos.
+    panel.advanced_section.set_expanded(True)
+    panel.hot_region_z_spin.setValue(7)
+    qapp.processEvents()
+    panel.nz_spin.setValue(4)
+    qapp.processEvents()
+    config = window.controller.config
+    assert config["domain"]["grid_shape"] == [25, 25, 4]
+    assert panel.hot_region_z_spin.maximum() == 4
+    assert panel.hot_region_z_spin.value() == 4
+    assert config["initial_conditions"]["hot_region_size"][2] == pytest.approx(
+        0.004
+    )
+
+    controller = window.controller
+    with pytest.raises(ValueError):
+        controller.set_hot_region_cells(0, 5, 5)
+    with pytest.raises(ValueError):
+        controller.set_hot_region_cells(25, 25, 5)
+    with pytest.raises(ValueError):
+        controller.set_maintain_hot_temperature("sí")  # type: ignore[arg-type]
+    # La configuración no cambió tras los rechazos.
+    assert controller.config["initial_conditions"]["hot_region_size"][2] == pytest.approx(
+        0.004
+    )
+
+
+def test_v093_gui_terminal_equivalence_for_fixed_source(qapp):
+    from experimentation import run_experiment
+
+    config = _source_config(max_time=0.006, density=0.15)
+    config["evaluation"]["snapshot_interval_steps"] = 6
+    terminal = run_experiment(config)
+    assert terminal["summary"]["status"] == "completed", terminal.get("error")
+    controller = GuiController(config=config)
+    assert controller.prepare_session()["ok"] is True
+    controller.start()
+    controller.advance_running(max_iterations=6, time_budget_s=1.0)
+    assert controller.state == "finished"
+    gui_temperature = controller.get_current_temperature()
+    assert gui_temperature is not None
+    np.testing.assert_allclose(
+        gui_temperature,
+        terminal["snapshots"]["temperature"][-1],
+        rtol=0.0,
+        atol=1e-12,
+    )
+    assert controller.session.get_time() == pytest.approx(
+        terminal["summary"]["final_time"]
+    )
+    # La exportación interactiva identifica la fuente y sigue fuera del lote oficial.
+    output = Path(__import__("tempfile").mkdtemp(prefix="gui_source_export_"))
+    paths = controller.export_results(output)
+    metadata = json.loads(paths["metadata_json"].read_text(encoding="utf-8"))
+    assert metadata["official_batch"] is False
+    assert metadata["maintain_hot_temperature"] is True
+    assert "fuente térmica permanente" in metadata["notes"].lower()

@@ -386,6 +386,19 @@ class SimulationSession:
         return self._tracker
 
     @property
+    def maintain_hot_temperature(self) -> bool:
+        """Indica si la sesión usa una región caliente mantenida (fuente fija)."""
+        initial = self.config.get("initial_conditions", {})
+        if isinstance(initial, Mapping) and "maintain_hot_temperature" in initial:
+            return bool(initial.get("maintain_hot_temperature", False))
+        return bool(self.config.get("maintain_hot_temperature", False))
+
+    @property
+    def effective_diffusivity_applicable(self) -> bool:
+        """La estimación de difusividad efectiva no aplica con fuente fija."""
+        return not self.maintain_hot_temperature
+
+    @property
     def uses_provisional(self) -> bool:
         return self.dependencies.uses_provisional
 

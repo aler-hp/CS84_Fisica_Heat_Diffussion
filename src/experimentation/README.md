@@ -863,3 +863,9 @@ python app.py   # abre la GUI V0.7 de simulación interactiva
    inválidas/errores sin ocultarlos y funciona con componentes reales, mocks y
    combinaciones mixtas.
 6. Las pruebas nuevas y la suite existente pasan.
+
+## V0.9.3 — Configuración térmica avanzada
+
+- `set_hot_region_cells(config, nx, ny, nz)` deriva `initial_conditions.hot_region_size` en metros a partir de `dx` y valida enteros positivos dentro de la malla.
+- `set_maintain_hot_temperature(config, enabled)` escribe el booleano opcional `initial_conditions.maintain_hot_temperature` de forma pura y retrocompatible.
+- `SimulationSession` expone `maintain_hot_temperature` y `effective_diffusivity_applicable`; las configuraciones sin el campo mantienen el comportamiento clásico. La exportación interactiva identifica la fuente permanente y recuerda que no pertenece al lote oficial.

@@ -47,6 +47,13 @@ este orden):
 | `final_gradient` | float | K/m | Gradiente térmico medio en el último registro. |
 | `status` | str | — | `completed` o `failed`. |
 
+Con `initial_conditions.maintain_hot_temperature = true`, las columnas
+`effective_diffusivity` y `effective_diffusivity_r2` quedan vacías (no
+aplicables por la fuente térmica permanente); `temperature_mean` de
+`timeseries.csv` puede variar y la conservación de energía no aplica. Las
+columnas de salida no cambian y la configuración exportada incluye el campo
+opcional cuando esté presente.
+
 ## 3. `timeseries.csv`
 
 Una fila por instante registrado, agrupadas por ejecución en el orden de

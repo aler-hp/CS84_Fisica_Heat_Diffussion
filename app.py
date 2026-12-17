@@ -1,4 +1,4 @@
-"""Punto de entrada de la GUI de simulacion interactiva (I4 V0.9).
+"""Punto de entrada de la GUI de simulacion interactiva (I4 V0.9.3).
 
 Uso local (tras instalar el proyecto con ``pip install -e ".[gui]"``)::
 

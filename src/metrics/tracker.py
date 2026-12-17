@@ -30,6 +30,7 @@ class MetricsTracker:
         self._homogenization_threshold: float | None = None
         self._temperature_range_threshold: float | None = None
         self._fit_window: tuple[float, float] | None = None
+        self._maintain_hot_temperature = False
         self._history: list[dict[str, Any]] = []
 
     @classmethod
@@ -104,6 +105,15 @@ class MetricsTracker:
                 raise ValueError("fit_window debe ser null o un par finito con t0 < t1.")
             fit_window = (float(window[0]), float(window[1]))
 
+        maintain_raw = initial_conditions.get(
+            "maintain_hot_temperature",
+            config.get("maintain_hot_temperature", False),
+        )
+        if not isinstance(maintain_raw, (bool, np.bool_)):
+            raise ValueError(
+                "initial_conditions.maintain_hot_temperature debe ser booleano."
+            )
+
         tracker = cls()
         tracker._run_id = run_id
         tracker._dt = dt
@@ -114,7 +124,18 @@ class MetricsTracker:
         tracker._homogenization_threshold = threshold
         tracker._temperature_range_threshold = range_threshold
         tracker._fit_window = fit_window
+        tracker._maintain_hot_temperature = bool(maintain_raw)
         return tracker
+
+    @property
+    def maintain_hot_temperature(self) -> bool:
+        """Indica si el campo tiene una fuente térmica permanente."""
+        return bool(self._maintain_hot_temperature)
+
+    @property
+    def effective_diffusivity_applicable(self) -> bool:
+        """La difusión libre con D_eff no es aplicable con fuente permanente."""
+        return not self._maintain_hot_temperature
 
     def update(self, T: np.ndarray, time: float) -> None:
         """Calcula y añade un registro inmutable por valores derivados."""
@@ -181,7 +202,12 @@ class MetricsTracker:
         homogenized_at = homogenization_time(
             times, variances, float(self._homogenization_threshold)
         )
-        fit = effective_diffusivity(times, moments, self._fit_window)
+        if self._maintain_hot_temperature:
+            # La fuente permanente introduce energía y altera el segundo
+            # momento: no se reporta una difusividad equivalente a difusión libre.
+            fit = None
+        else:
+            fit = effective_diffusivity(times, moments, self._fit_window)
         final_record = self._history[-1]
         return {
             "initial_variance": variances[0],

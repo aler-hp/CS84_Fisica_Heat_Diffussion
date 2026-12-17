@@ -1,4 +1,4 @@
-"""Panel compacto de metricas y graficas temporales (I4 V0.7).
+"""Panel compacto de metricas y graficas temporales (I4 V0.7–V0.9.1).
 
 Los valores se toman directamente de ``SimulationSession``/I3
 (``get_current_metrics``, ``get_metrics_summary`` y ``get_history``); este
@@ -17,16 +17,18 @@ from typing import Any
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QFrame,
     QGridLayout,
-    QGroupBox,
-    QHBoxLayout,
     QLabel,
     QProgressBar,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
+
+from .theme import PALETTE, graph_colors
 
 
 def _available_number(value: Any) -> float | None:
@@ -48,23 +50,34 @@ def _format_optional(
     *,
     decimals: int = 3,
     unit: str = "",
+    scientific_below: float | None = None,
 ) -> str:
     number = _available_number(value)
     if number is None:
         return "—"
-    return f"{number:.{decimals}f}{unit}" if unit else f"{number:.{decimals}f}"
+    if (
+        scientific_below is not None
+        and number != 0.0
+        and abs(number) < scientific_below
+    ):
+        text = f"{number:.3e}"
+    else:
+        text = f"{number:.{decimals}f}"
+    return f"{text}{unit}" if unit else text
 
 
-class MetricsPanel(QWidget):
-    """Panel de metricas instantaneas y graficas de varianza/gradiente."""
+class MetricsPanel(QFrame):
+    """Panel de métricas instantáneas y gráficas de varianza/gradiente."""
 
     def __init__(
         self,
         parent: QWidget | None = None,
         *,
         graph_interval_s: float = 0.25,
+        playback: Any = None,
     ) -> None:
         super().__init__(parent)
+        self.setObjectName("metricsPanel")
         if not math.isfinite(float(graph_interval_s)) or float(graph_interval_s) < 0.0:
             raise ValueError("graph_interval_s debe ser un numero finito no negativo.")
         self.graph_interval_s = float(graph_interval_s)
@@ -78,75 +91,71 @@ class MetricsPanel(QWidget):
         self._variance_ymax: float | None = None
         self._gradient_ymax: float | None = None
 
+        # Los indicadores de tiempo/iteración/progreso pertenecen visualmente a
+        # la barra de reproducción; aquí se conservan alias para compatibilidad.
+        if playback is not None:
+            self.time_label = playback.time_label
+            self.iteration_label = playback.iteration_label
+            self.progress_bar = playback.progress_bar
+            self.progress_label = playback.progress_label
+        else:
+            self.time_label = QLabel("—", self)
+            self.iteration_label = QLabel("—", self)
+            self.progress_bar = QProgressBar(self)
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(0)
+            self.progress_bar.setVisible(False)
+            self.progress_label = QLabel("—", self)
+            for widget in (
+                self.time_label,
+                self.iteration_label,
+                self.progress_bar,
+                self.progress_label,
+            ):
+                widget.setVisible(False)
+
         root = QVBoxLayout(self)
-        root.setContentsMargins(4, 4, 4, 4)
-        root.setSpacing(6)
+        root.setContentsMargins(10, 10, 10, 10)
+        root.setSpacing(8)
 
-        info_group = QGroupBox("Métricas de la simulación", self)
-        info_layout = QGridLayout(info_group)
-        info_layout.setContentsMargins(8, 8, 8, 6)
-        info_layout.setHorizontalSpacing(8)
-        info_layout.setVerticalSpacing(4)
-        self.time_label = QLabel("—", info_group)
-        self.iteration_label = QLabel("—", info_group)
-        progress_container = QWidget(info_group)
-        progress_layout = QHBoxLayout(progress_container)
-        progress_layout.setContentsMargins(0, 0, 0, 0)
-        progress_layout.setSpacing(4)
-        self.progress_bar = QProgressBar(progress_container)
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setMaximumHeight(14)
-        self.progress_label = QLabel("—", progress_container)
-        progress_layout.addWidget(self.progress_bar, 1)
-        progress_layout.addWidget(self.progress_label)
-        self.temperature_min_label = QLabel("—", info_group)
-        self.temperature_max_label = QLabel("—", info_group)
-        self.temperature_mean_label = QLabel("—", info_group)
-        self.variance_label = QLabel("—", info_group)
-        self.gradient_label = QLabel("—", info_group)
-        self.homogenization_label = QLabel("—", info_group)
-        self.homogenization_time_label = QLabel("—", info_group)
-        self.effective_diffusivity_label = QLabel("No disponible", info_group)
+        heading = QLabel("MÉTRICAS", self)
+        heading.setStyleSheet(
+            f"color: {PALETTE['accent']}; font-size: 11px; font-weight: 700;"
+            " letter-spacing: 1px;"
+        )
+        root.addWidget(heading)
 
-        def caption(text: str, tooltip: str = "") -> QLabel:
-            label = QLabel(text, info_group)
-            label.setStyleSheet("color: #475569; font-weight: 600;")
-            if tooltip:
-                label.setToolTip(tooltip)
-            return label
+        self.source_warning_label = QLabel(
+            "Fuente térmica permanente: conservación de energía y difusividad "
+            "efectiva no aplicables; no forma parte del diseño oficial.",
+            self,
+        )
+        self.source_warning_label.setObjectName("sourceWarning")
+        self.source_warning_label.setWordWrap(True)
+        self.source_warning_label.setToolTip(
+            "La región caliente se mantiene a temperatura constante en cada "
+            "iteración física: la media térmica puede cambiar y la difusividad "
+            "efectiva no es equivalente a difusión libre."
+        )
+        self.source_warning_label.setVisible(False)
+        root.addWidget(self.source_warning_label)
 
-        info_layout.addWidget(caption("Tiempo físico"), 0, 0)
-        info_layout.addWidget(self.time_label, 0, 1)
-        info_layout.addWidget(caption("Iteración"), 0, 2)
-        info_layout.addWidget(self.iteration_label, 0, 3)
-        info_layout.addWidget(caption("Progreso"), 1, 0)
-        info_layout.addWidget(progress_container, 1, 1, 1, 3)
-        info_layout.addWidget(caption("T mínima"), 2, 0)
-        info_layout.addWidget(self.temperature_min_label, 2, 1)
-        info_layout.addWidget(caption("T máxima"), 2, 2)
-        info_layout.addWidget(self.temperature_max_label, 2, 3)
-        info_layout.addWidget(caption("T media"), 3, 0)
-        info_layout.addWidget(self.temperature_mean_label, 3, 1)
-        info_layout.addWidget(caption("Varianza"), 3, 2)
-        info_layout.addWidget(self.variance_label, 3, 3)
-        info_layout.addWidget(caption("Gradiente medio"), 4, 0)
-        info_layout.addWidget(self.gradient_label, 4, 1, 1, 3)
-        info_layout.addWidget(caption("Homogenización"), 5, 0)
-        info_layout.addWidget(self.homogenization_label, 5, 1)
-        info_layout.addWidget(caption("t homogenización"), 5, 2)
-        info_layout.addWidget(self.homogenization_time_label, 5, 3)
-        info_layout.addWidget(caption("Difusividad efectiva"), 6, 0)
-        info_layout.addWidget(self.effective_diffusivity_label, 6, 1, 1, 3)
-        info_layout.setColumnStretch(1, 1)
-        info_layout.setColumnStretch(3, 1)
+        value_font = QFont(self.font())
+        try:
+            value_font.setFeature(QFont.Tag("tnum"), 1)
+        except Exception:  # noqa: BLE001 - Qt sin soporte de features
+            pass
 
-        fixed_font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        self.temperature_mean_label = QLabel("—", self)
+        self.temperature_min_label = QLabel("—", self)
+        self.temperature_max_label = QLabel("—", self)
+        self.variance_label = QLabel("—", self)
+        self.gradient_label = QLabel("—", self)
+        self.homogenization_label = QLabel("—", self)
+        self.homogenization_time_label = QLabel("—", self)
+        self.effective_diffusivity_label = QLabel("No disponible", self)
+
         for label in (
-            self.time_label,
-            self.iteration_label,
-            self.progress_label,
             self.temperature_min_label,
             self.temperature_max_label,
             self.temperature_mean_label,
@@ -160,43 +169,205 @@ class MetricsPanel(QWidget):
                 Qt.TextInteractionFlag.TextSelectableByMouse
             )
             label.setWordWrap(True)
-            label.setFont(fixed_font)
-        root.addWidget(info_group)
+            label.setFont(value_font)
+            label.setStyleSheet(
+                f"color: {PALETTE['text']}; font-size: 15px; font-weight: 600;"
+                " font-family: 'Segoe UI', 'Inter', sans-serif;"
+            )
 
-        graph_group = QGroupBox("Evolución temporal (I3)", self)
-        graph_layout = QVBoxLayout(graph_group)
-        graph_layout.setContentsMargins(4, 4, 4, 4)
-        self.figure = Figure(figsize=(3.0, 3.0), tight_layout=True)
-        self.figure.patch.set_facecolor("#ffffff")
+        cards = QGridLayout()
+        cards.setContentsMargins(0, 0, 0, 0)
+        cards.setHorizontalSpacing(6)
+        cards.setVerticalSpacing(6)
+        self.metric_cards: dict[str, QFrame] = {}
+
+        def card(
+            key: str,
+            caption_text: str,
+            value_label: QLabel,
+            *,
+            tooltip: str = "",
+            row: int,
+            column: int,
+            column_span: int = 1,
+        ) -> None:
+            frame = QFrame(self)
+            frame.setObjectName("metricCard")
+            frame_layout = QVBoxLayout(frame)
+            frame_layout.setContentsMargins(8, 6, 8, 6)
+            frame_layout.setSpacing(2)
+            caption = QLabel(caption_text.upper(), frame)
+            caption.setWordWrap(True)
+            caption.setMinimumWidth(0)
+            caption.setSizePolicy(
+                QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+            )
+            caption.setStyleSheet(
+                f"color: {PALETTE['text_muted']}; font-size: 10px;"
+                " font-weight: 600; letter-spacing: 0.4px;"
+            )
+            if tooltip:
+                frame.setToolTip(tooltip)
+                caption.setToolTip(tooltip)
+                value_label.setToolTip(tooltip)
+            frame_layout.addWidget(caption)
+            value_label.setParent(frame)
+            frame_layout.addWidget(value_label)
+            cards.addWidget(frame, row, column, 1, column_span)
+            self.metric_cards[key] = frame
+
+        card(
+            "mean",
+            "Temperatura media",
+            self.temperature_mean_label,
+            tooltip="Temperatura media en celdas libres (I3).",
+            row=0,
+            column=0,
+            column_span=2,
+        )
+        card(
+            "min",
+            "Temperatura mínima",
+            self.temperature_min_label,
+            tooltip="Temperatura mínima en celdas libres (I3).",
+            row=1,
+            column=0,
+        )
+        card(
+            "max",
+            "Temperatura máxima",
+            self.temperature_max_label,
+            tooltip="Temperatura máxima en celdas libres (I3).",
+            row=1,
+            column=1,
+        )
+        card(
+            "variance",
+            "Varianza espacial",
+            self.variance_label,
+            tooltip="Varianza espacial de la temperatura en celdas libres (I3).",
+            row=2,
+            column=0,
+        )
+        card(
+            "gradient",
+            "Gradiente térmico medio",
+            self.gradient_label,
+            tooltip="Gradiente térmico medio en celdas libres (I3).",
+            row=2,
+            column=1,
+        )
+        card(
+            "homogenization",
+            "Homogenización",
+            self.homogenization_label,
+            tooltip="Estado de homogenización según el criterio de I3.",
+            row=3,
+            column=0,
+        )
+        card(
+            "homogenization_time",
+            "t homogenización",
+            self.homogenization_time_label,
+            tooltip="Tiempo de homogenización registrado por I3.",
+            row=3,
+            column=1,
+        )
+        card(
+            "diffusivity",
+            "Difusividad efectiva",
+            self.effective_diffusivity_label,
+            tooltip="Difusividad efectiva estimada por I3 (con R² si disponible).",
+            row=4,
+            column=0,
+            column_span=2,
+        )
+        cards.setColumnStretch(0, 1)
+        cards.setColumnStretch(1, 1)
+        root.addLayout(cards)
+
+        graph_heading = QLabel("EVOLUCIÓN TEMPORAL", self)
+        graph_heading.setStyleSheet(
+            f"color: {PALETTE['text_muted']}; font-size: 10px; font-weight: 700;"
+            " letter-spacing: 0.8px;"
+        )
+        root.addWidget(graph_heading)
+
+        colors = graph_colors()
+        self.figure = Figure(figsize=(3.0, 3.4), tight_layout=True)
+        self.figure.patch.set_facecolor(colors["figure_bg"])
         self.canvas = FigureCanvas(self.figure)
-        self.canvas.setMinimumHeight(200)
+        self.canvas.setMinimumHeight(260)
+        self.canvas.setMinimumWidth(0)
+        self.canvas.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
+        self.canvas.setStyleSheet("background: transparent;")
+        self.setMinimumWidth(0)
         self.variance_axes = self.figure.add_subplot(211)
         self.gradient_axes = self.figure.add_subplot(212)
-        self.variance_axes.set_title("Varianza espacial (K²)", fontsize=8.5)
-        self.gradient_axes.set_title(
-            "Gradiente térmico medio (K/m)", fontsize=8.5
+        self.variance_axes.set_title(
+            "Varianza espacial (K²)", fontsize=9.2, color=colors["text"]
         )
-        self.gradient_axes.set_xlabel("t (s)", fontsize=8)
+        self.gradient_axes.set_title(
+            "Gradiente térmico medio (K/m)",
+            fontsize=9.2,
+            color=colors["text"],
+        )
+        self.gradient_axes.set_xlabel(
+            "t (s)", fontsize=8.5, color=colors["muted"]
+        )
         for axes in (self.variance_axes, self.gradient_axes):
-            axes.tick_params(labelsize=7)
-            axes.set_facecolor("#fbfcfe")
-            axes.grid(True, alpha=0.25, linewidth=0.5)
+            axes.tick_params(
+                labelsize=7.8, colors=colors["muted"], length=3, width=0.8
+            )
+            axes.set_facecolor(colors["axes_bg"])
+            axes.grid(
+                True,
+                alpha=0.30,
+                linewidth=0.55,
+                color=colors["grid"],
+            )
+            for spine in axes.spines.values():
+                spine.set_color(colors["spine"])
+                spine.set_linewidth(0.8)
         (self.variance_line,) = self.variance_axes.plot(
-            [], [], color="#2563eb", linewidth=1.3
+            [], [], color=colors["variance"], linewidth=1.6
         )
         (self.gradient_line,) = self.gradient_axes.plot(
-            [], [], color="#dc2626", linewidth=1.3
+            [], [], color=colors["gradient"], linewidth=1.6
+        )
+        self.variance_empty_text = self.variance_axes.text(
+            0.5,
+            0.5,
+            "Sin datos",
+            transform=self.variance_axes.transAxes,
+            ha="center",
+            va="center",
+            fontsize=8,
+            color=colors["muted"],
+        )
+        self.gradient_empty_text = self.gradient_axes.text(
+            0.5,
+            0.5,
+            "Sin datos",
+            transform=self.gradient_axes.transAxes,
+            ha="center",
+            va="center",
+            fontsize=8,
+            color=colors["muted"],
         )
         self._empty_axes()
         self.canvas.mpl_connect("resize_event", self._on_canvas_resize)
-        graph_layout.addWidget(self.canvas, 1)
-        root.addWidget(graph_group, 1)
+        root.addWidget(self.canvas, 1)
 
     # ------------------------------------------------------------- limpieza
     def _empty_axes(self) -> None:
         for axes in (self.variance_axes, self.gradient_axes):
             axes.set_xlim(0.0, 1.0)
             axes.set_ylim(0.0, 1.0)
+        self.variance_empty_text.set_visible(True)
+        self.gradient_empty_text.set_visible(True)
 
     def _invalidate_background(self) -> None:
         self._blit_background = None
@@ -206,6 +377,9 @@ class MetricsPanel(QWidget):
 
     def _refresh_background(self) -> None:
         """Redibuja ejes/etiquetas una vez y guarda la region para blitting."""
+        has_data = self.history_length > 0
+        self.variance_empty_text.set_visible(not has_data)
+        self.gradient_empty_text.set_visible(not has_data)
         self.variance_line.set_visible(False)
         self.gradient_line.set_visible(False)
         self.canvas.draw()
@@ -223,6 +397,7 @@ class MetricsPanel(QWidget):
 
     def clear(self, *, redraw: bool = True) -> None:
         """Limpia etiquetas y graficas sin representar faltantes como cero."""
+        self.source_warning_label.setVisible(False)
         self.time_label.setText("—")
         self.iteration_label.setText("—")
         self.progress_bar.setValue(0)
@@ -261,6 +436,8 @@ class MetricsPanel(QWidget):
         if not snapshot.get("prepared", False):
             self.clear()
             return
+        source_active = bool(snapshot.get("maintain_hot_temperature", False))
+        self.source_warning_label.setVisible(source_active)
         time_value = _available_number(snapshot.get("time"))
         max_time = _available_number(snapshot.get("max_time"))
         iteration = _available_number(snapshot.get("iteration"))
@@ -300,25 +477,47 @@ class MetricsPanel(QWidget):
         )
         self.variance_label.setText(
             _format_optional(
-                snapshot.get("temperature_variance"), decimals=4, unit=" K²"
+                snapshot.get("temperature_variance"),
+                decimals=4,
+                unit=" K²",
+                scientific_below=1e-3,
             )
         )
         self.gradient_label.setText(
             _format_optional(
-                snapshot.get("thermal_gradient"), decimals=4, unit=" K/m"
+                snapshot.get("thermal_gradient"),
+                decimals=4,
+                unit=" K/m",
+                scientific_below=1e-3,
             )
         )
 
+        homogenized = bool(snapshot.get("homogenized", False))
         self.homogenization_label.setText(
-            "Homogeneizada" if snapshot.get("homogenized", False) else "No homogeneizada"
+            "Homogeneizada" if homogenized else "No homogeneizada"
+        )
+        self.homogenization_label.setStyleSheet(
+            f"color: {PALETTE['success'] if homogenized else PALETTE['text']};"
+            " font-size: 15px; font-weight: 600;"
+            " font-family: 'Segoe UI', 'Inter', sans-serif;"
         )
         self.homogenization_time_label.setText(
             _format_optional(
-                snapshot.get("homogenization_time"), decimals=4, unit=" s"
+                snapshot.get("homogenization_time"),
+                decimals=4,
+                unit=" s",
+                scientific_below=1e-4,
             )
         )
+        diffusivity_applicable = bool(
+            snapshot.get("effective_diffusivity_applicable", not source_active)
+        )
         diffusivity = _available_number(snapshot.get("effective_diffusivity"))
-        if diffusivity is None:
+        if not diffusivity_applicable:
+            self.effective_diffusivity_label.setText(
+                "No aplicable (fuente térmica)"
+            )
+        elif diffusivity is None:
             self.effective_diffusivity_label.setText("No disponible")
         else:
             r2 = _available_number(snapshot.get("effective_diffusivity_r2"))
@@ -371,14 +570,20 @@ class MetricsPanel(QWidget):
         self.gradient_line.set_data(times, gradients)
 
         if len(times) == 0:
+            self.variance_empty_text.set_visible(True)
+            self.gradient_empty_text.set_visible(True)
             if self._x_upper is not None or self._variance_ymax is not None:
                 self._x_upper = None
                 self._variance_ymax = None
                 self._gradient_ymax = None
                 self._empty_axes()
                 self._invalidate_background()
+            if self._blit_background is not None:
+                self.canvas.draw_idle()
             return
 
+        self.variance_empty_text.set_visible(False)
+        self.gradient_empty_text.set_visible(False)
         # Escalas estables: crecen solo si es necesario; el eje X usa max_time.
         x_candidate = max(
             [float(max_time or 0.0), float(times[-1]), 1e-12]

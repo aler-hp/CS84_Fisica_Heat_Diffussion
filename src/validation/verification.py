@@ -255,6 +255,16 @@ def _validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
                 "Al menos una dimension de la region caliente es menor que dx; "
                 "se usara una celda como minimo."
             )
+    maintain_raw = initial.get(
+        "maintain_hot_temperature", config.get("maintain_hot_temperature", False)
+    )
+    maintain_hot = False
+    if not isinstance(maintain_raw, (bool, np.bool_)):
+        errors.append(
+            "'initial_conditions.maintain_hot_temperature' debe ser booleano."
+        )
+    else:
+        maintain_hot = bool(maintain_raw)
 
     # ---------------------------------------------------------------- obstaculos
     obstacles = _section(config, "obstacles", errors)
@@ -297,6 +307,10 @@ def _validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
 
     if grid_shape is not None and region_size is not None and dx is not None and dx > 0:
         counts = [max(1, round(size / dx)) for size in region_size]
+        if any(count > int(n) for count, n in zip(counts, grid_shape)):
+            errors.append(
+                "La región caliente excede las celdas de la malla en algún eje."
+            )
         if any(not math.isclose(size / dx, count, rel_tol=1e-9, abs_tol=1e-9)
                for size, count in zip(region_size, counts)):
             warnings.append("La región caliente se ajusta al número entero de celdas más cercano.")
@@ -311,6 +325,20 @@ def _validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
 
     if dt is not None and max_time is not None and dt > max_time:
         warnings.append("max_time es menor que dt; no cabe un paso completo.")
+
+    if maintain_hot:
+        warnings.append(
+            "La conservación de energía térmica no es aplicable: la región "
+            "caliente se mantiene a temperatura constante (fuente térmica permanente)."
+        )
+        warnings.append(
+            "La difusividad efectiva basada en el segundo momento del exceso "
+            "térmico no debe interpretarse como difusión libre con fuente permanente."
+        )
+        warnings.append(
+            "Las simulaciones con fuente térmica permanente no forman parte del "
+            "diseño experimental oficial de 45 ejecuciones."
+        )
 
     # ---------------------------------------------------------------- evaluacion
     evaluation = _section(config, "evaluation", errors)
@@ -373,6 +401,8 @@ def check_energy_conservation(
     mask: np.ndarray | None = None,
     rtol: float = 1e-10,
     atol: float = 1e-8,
+    *,
+    maintain_hot_temperature: bool = False,
 ) -> dict[str, Any]:
     """Comprueba conservacion de la energia termica en celdas libres.
 
@@ -400,15 +430,42 @@ def check_energy_conservation(
     ValueError
         Campos, máscara o tolerancias incompatibles.
     """
+    if not isinstance(maintain_hot_temperature, (bool, np.bool_)):
+        raise ValueError("maintain_hot_temperature debe ser booleano.")
     a, b, free = _paired_fields(initial_temperature, final_temperature, mask)
     _tolerance(rtol, atol)
     initial_sum, final_sum = float(a[free].sum()), float(b[free].sum())
     error = abs(final_sum - initial_sum)
     tolerance = atol + rtol * abs(initial_sum)
+    if bool(maintain_hot_temperature):
+        return dict(
+            passed=None,
+            applicable=False,
+            initial_sum=initial_sum,
+            final_sum=final_sum,
+            absolute_error=error,
+            relative_error=error / max(abs(initial_sum), np.finfo(float).eps),
+            tolerance=tolerance,
+            message=(
+                "No aplicable: la región caliente a temperatura constante "
+                "introduce energía térmica en el sistema."
+            ),
+        )
     passed = bool(np.isfinite(error) and error <= tolerance)
-    return dict(passed=passed, initial_sum=initial_sum, final_sum=final_sum,
-                absolute_error=error, relative_error=error / max(abs(initial_sum), np.finfo(float).eps),
-                tolerance=tolerance, message="Suma térmica conservada." if passed else "La suma térmica cambió fuera de tolerancia.")
+    return dict(
+        passed=passed,
+        applicable=True,
+        initial_sum=initial_sum,
+        final_sum=final_sum,
+        absolute_error=error,
+        relative_error=error / max(abs(initial_sum), np.finfo(float).eps),
+        tolerance=tolerance,
+        message=(
+            "Suma térmica conservada."
+            if passed
+            else "La suma térmica cambió fuera de tolerancia."
+        ),
+    )
 
 
 def check_temperature_bounds(

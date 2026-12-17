@@ -109,6 +109,12 @@ D_eff = b / 6          (difusión 3D: M2(t) = M2(0) + 6·D·t)          [m²/s]
 - El plan maestro mantiene `effective_diffusivity_fit_window: null`; por
   tanto, sus ejecuciones no estiman difusividad efectiva hasta que se acuerde
   una ventana explícita.
+- Con `initial_conditions.maintain_hot_temperature = true`, la fuente térmica
+  permanente introduce energía: la media térmica puede cambiar, la conservación
+  de energía no aplica y `effective_diffusivity`/`effective_diffusivity_r2` se
+  reportan como `None` aunque exista ventana. La varianza, el gradiente y la
+  homogenización se siguen registrando según sus definiciones. El tracker expone
+  `maintain_hot_temperature` y `effective_diffusivity_applicable`.
 - En `summary.csv`: `effective_diffusivity` y `effective_diffusivity_r2`
   quedan vacíos cuando el retorno es `None`.
 

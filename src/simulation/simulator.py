@@ -29,10 +29,46 @@ from .initial_conditions import central_hot_region
 from .obstacles import generate_obstacles
 
 
+def _validate_fixed_temperature(
+    shape: tuple[int, ...],
+    fixed_temperature_mask: np.ndarray | None,
+    fixed_temperature: float | None,
+) -> tuple[np.ndarray | None, float | None]:
+    """Valida la condición interna opcional de temperatura fija."""
+    if (fixed_temperature_mask is None) != (fixed_temperature is None):
+        raise ValueError(
+            "fixed_temperature_mask y fixed_temperature deben proporcionarse "
+            "juntos."
+        )
+    if fixed_temperature_mask is None:
+        return None, None
+    fixed = np.asarray(fixed_temperature_mask)
+    if fixed.dtype != np.bool_:
+        raise TypeError(
+            "fixed_temperature_mask debe ser un numpy.ndarray booleano."
+        )
+    if fixed.shape != shape:
+        raise ValueError(
+            "fixed_temperature_mask debe tener la misma forma que temperature."
+        )
+    if isinstance(fixed_temperature, bool):
+        raise ValueError("fixed_temperature debe ser un número finito.")
+    try:
+        value = float(fixed_temperature)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("fixed_temperature debe ser un número finito.") from exc
+    if not np.isfinite(value):
+        raise ValueError("fixed_temperature debe ser un número finito.")
+    return np.array(fixed, dtype=bool, copy=True), value
+
+
 def update_temperature(
     temperature: np.ndarray,
     mask: np.ndarray,
     r: float,
+    *,
+    fixed_temperature_mask: np.ndarray | None = None,
+    fixed_temperature: float | None = None,
 ) -> np.ndarray:
     """Avanza un paso temporal la ecuacion de difusion explicita.
 
@@ -45,6 +81,11 @@ def update_temperature(
         celda bloqueada.
     r:
         Numero de Fourier ``r = D * dt / dx**2``. Debe cumplir ``r <= 1/6``.
+    fixed_temperature_mask, fixed_temperature:
+        Condición interna opcional de temperatura fija (fuente térmica
+        permanente). Las celdas marcadas como libres se fijan a
+        ``fixed_temperature`` después de cada actualización síncrona; las
+        celdas bloqueadas nunca se modifican y tienen prioridad.
 
     Retorna
     -------
@@ -83,6 +124,9 @@ def update_temperature(
         raise ValueError(
             f"r={r:.6g} viola la condicion de estabilidad r <= 1/6."
         )
+    fixed_mask, fixed_value = _validate_fixed_temperature(
+        temperature.shape, fixed_temperature_mask, fixed_temperature
+    )
 
     t = np.asarray(temperature, dtype=np.float64)
     if not np.any(mask):
@@ -93,28 +137,34 @@ def update_temperature(
             + padded[1:-1, 2:, 1:-1] + padded[1:-1, :-2, 1:-1]
             + padded[1:-1, 1:-1, 2:] + padded[1:-1, 1:-1, :-2]
         )
-        return t + r * (neighbours - 6.0 * t)
+        updated = t + r * (neighbours - 6.0 * t)
+    else:
+        # Generalizacion con obstaculos: se suma solo la diferencia con vecinos
+        # libres; los vecinos bloqueados no aportan (flujo nulo).
+        padded_t = np.pad(t, 1, mode="edge")
+        padded_free = ~np.pad(mask, 1, mode="edge")
+        neighbour_slices = (
+            (slice(2, None), slice(1, -1), slice(1, -1)),
+            (slice(None, -2), slice(1, -1), slice(1, -1)),
+            (slice(1, -1), slice(2, None), slice(1, -1)),
+            (slice(1, -1), slice(None, -2), slice(1, -1)),
+            (slice(1, -1), slice(1, -1), slice(2, None)),
+            (slice(1, -1), slice(1, -1), slice(None, -2)),
+        )
+        exchange = np.zeros_like(t)
+        for slices in neighbour_slices:
+            neighbour_t = padded_t[slices]
+            neighbour_free = padded_free[slices]
+            exchange += np.where(neighbour_free, neighbour_t - t, 0.0)
 
-    # Generalizacion con obstaculos: se suma solo la diferencia con vecinos
-    # libres; los vecinos bloqueados no aportan (flujo nulo).
-    padded_t = np.pad(t, 1, mode="edge")
-    padded_free = ~np.pad(mask, 1, mode="edge")
-    neighbour_slices = (
-        (slice(2, None), slice(1, -1), slice(1, -1)),
-        (slice(None, -2), slice(1, -1), slice(1, -1)),
-        (slice(1, -1), slice(2, None), slice(1, -1)),
-        (slice(1, -1), slice(None, -2), slice(1, -1)),
-        (slice(1, -1), slice(1, -1), slice(2, None)),
-        (slice(1, -1), slice(1, -1), slice(None, -2)),
-    )
-    exchange = np.zeros_like(t)
-    for slices in neighbour_slices:
-        neighbour_t = padded_t[slices]
-        neighbour_free = padded_free[slices]
-        exchange += np.where(neighbour_free, neighbour_t - t, 0.0)
+        updated = t + r * exchange
+        updated = np.where(mask, t, updated)
 
-    updated = t + r * exchange
-    return np.where(mask, t, updated)
+    if fixed_mask is not None and fixed_value is not None:
+        # La condición de temperatura fija se aplica en cada iteración física;
+        # las celdas bloqueadas conservan su valor y no son fuente térmica.
+        updated = np.where(fixed_mask & ~mask, fixed_value, updated)
+    return updated
 
 
 class HeatSimulator:
@@ -132,12 +182,17 @@ class HeatSimulator:
         Paso temporal en segundos.
     D:
         Difusividad termica en m²/s.
+    fixed_temperature_mask, fixed_temperature:
+        Condición interna opcional de temperatura fija (fuente térmica
+        permanente). Si se omiten, el simulador conserva el comportamiento
+        clásico sin fuentes.
 
     Raises
     ------
     ValueError
-        Si las dimensiones no coinciden, los parametros no son positivos o se
-        viola ``r = D * dt / dx**2 <= 1/6``.
+        Si las dimensiones no coinciden, los parametros no son positivos, se
+        viola ``r = D * dt / dx**2 <= 1/6`` o la condición de temperatura fija
+        es inválida.
     TypeError
         Si ``mask`` no es un arreglo booleano o el campo no es numerico.
     """
@@ -149,6 +204,9 @@ class HeatSimulator:
         dx: float,
         dt: float,
         D: float,
+        *,
+        fixed_temperature_mask: np.ndarray | None = None,
+        fixed_temperature: float | None = None,
     ) -> None:
         temperature = np.array(initial_temperature, dtype=np.float64, copy=True)
         if temperature.ndim != 3:
@@ -187,9 +245,14 @@ class HeatSimulator:
         self.dt = dt
         self.D = D
         self.r = r
+        fixed_mask, fixed_value = _validate_fixed_temperature(
+            temperature.shape, fixed_temperature_mask, fixed_temperature
+        )
 
         self._initial_temperature = temperature
         self._initial_mask = mask_copy
+        self._fixed_temperature_mask = fixed_mask
+        self._fixed_temperature = fixed_value
         self._temperature = temperature.copy()
         self._mask = mask_copy.copy()
         self._time = 0.0
@@ -265,7 +328,29 @@ class HeatSimulator:
                 protected_region=protected,
             )
 
-        return cls(temperature, mask, dx, dt, D)
+        maintain_raw = initial.get(
+            "maintain_hot_temperature",
+            config.get("maintain_hot_temperature", False),
+        )
+        if not isinstance(maintain_raw, (bool, np.bool_)):
+            raise ValueError(
+                "'initial_conditions.maintain_hot_temperature' debe ser booleano."
+            )
+        fixed_mask = None
+        fixed_temperature = None
+        if bool(maintain_raw):
+            fixed_temperature = float(initial["hot_temperature"])
+            fixed_mask = (temperature == fixed_temperature) & ~mask
+
+        return cls(
+            temperature,
+            mask,
+            dx,
+            dt,
+            D,
+            fixed_temperature_mask=fixed_mask,
+            fixed_temperature=fixed_temperature,
+        )
 
     def step(self, n: int = 1) -> None:
         """Avanza ``n`` pasos temporales de forma incremental.
@@ -287,10 +372,34 @@ class HeatSimulator:
             raise ValueError("n debe ser un entero no negativo.")
         for _ in range(n):
             self._temperature = update_temperature(
-                self._temperature, self._mask, self.r
+                self._temperature,
+                self._mask,
+                self.r,
+                fixed_temperature_mask=self._fixed_temperature_mask,
+                fixed_temperature=self._fixed_temperature,
             )
             self._iteration += 1
         self._time = self._iteration * self.dt
+
+    @property
+    def maintain_hot_temperature(self) -> bool:
+        """Indica si la condición interna de temperatura fija está activa."""
+        return bool(
+            self._fixed_temperature_mask is not None
+            and self._fixed_temperature is not None
+        )
+
+    @property
+    def fixed_temperature(self) -> float | None:
+        """Temperatura impuesta a las celdas fijas (``None`` si no hay fuente)."""
+        return self._fixed_temperature
+
+    @property
+    def fixed_temperature_mask(self) -> np.ndarray | None:
+        """Copia de la máscara de celdas con temperatura fija, o ``None``."""
+        if self._fixed_temperature_mask is None:
+            return None
+        return self._fixed_temperature_mask.copy()
 
     def get_temperature(self) -> np.ndarray:
         """Retorna una copia del campo termico actual en °C."""

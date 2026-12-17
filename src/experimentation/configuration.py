@@ -405,6 +405,77 @@ def resize_grid(
     return set_resolution(config, nx=nx, ny=ny, nz=nz, dx=dx)
 
 
+def set_hot_region_cells(
+    config: Mapping[str, Any],
+    nx_cells: int,
+    ny_cells: int,
+    nz_cells: int,
+) -> dict[str, Any]:
+    """Retorna una copia con la región caliente definida en celdas.
+
+    Las dimensiones físicas se derivan del paso espacial existente
+    (``domain_size / grid_shape``) reutilizando ``hot_region_size`` en metros.
+    Los tres tamaños deben ser enteros positivos que no excedan la malla.
+    """
+    _require_mapping(config)
+    domain = config.get("domain")
+    if not isinstance(domain, Mapping):
+        raise ValueError("La configuracion no contiene la seccion 'domain'.")
+    try:
+        grid = _validate_grid_shape(domain["grid_shape"])
+        spacing = _current_spacing(config)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(
+            "La configuracion necesita domain.grid_shape y domain.domain_size "
+            "validos para derivar el paso espacial."
+        ) from exc
+    cells: list[int] = []
+    for name, value in (("X", nx_cells), ("Y", ny_cells), ("Z", nz_cells)):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, np.integer))
+            or int(value) <= 0
+        ):
+            raise ValueError(
+                f"El tamaño {name} de la región caliente debe ser un entero positivo."
+            )
+        cells.append(int(value))
+    if any(count > limit for count, limit in zip(cells, grid)):
+        raise ValueError(
+            "La región caliente no puede exceder las dimensiones de la malla "
+            f"(celdas={cells}, malla={grid})."
+        )
+    result = copy.deepcopy(dict(config))
+    initial = result.get("initial_conditions")
+    if not isinstance(initial, Mapping):
+        raise ValueError(
+            "La configuracion no contiene la seccion 'initial_conditions'."
+        )
+    initial_copy = copy.deepcopy(dict(initial))
+    initial_copy["hot_region_size"] = [count * spacing for count in cells]
+    result["initial_conditions"] = initial_copy
+    return result
+
+
+def set_maintain_hot_temperature(
+    config: Mapping[str, Any], enabled: bool
+) -> dict[str, Any]:
+    """Retorna una copia con la fuente térmica permanente activada/desactivada."""
+    _require_mapping(config)
+    if not isinstance(enabled, (bool, np.bool_)):
+        raise ValueError("maintain_hot_temperature debe ser booleano.")
+    result = copy.deepcopy(dict(config))
+    initial = result.get("initial_conditions")
+    if not isinstance(initial, Mapping):
+        raise ValueError(
+            "La configuracion no contiene la seccion 'initial_conditions'."
+        )
+    initial_copy = copy.deepcopy(dict(initial))
+    initial_copy["maintain_hot_temperature"] = bool(enabled)
+    result["initial_conditions"] = initial_copy
+    return result
+
+
 def _ordered_config(config: Mapping[str, Any]) -> dict[str, Any]:
     """Ordena las claves de una configuracion segun el contrato de entrada."""
     order = [

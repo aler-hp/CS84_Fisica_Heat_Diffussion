@@ -33,6 +33,8 @@ from experimentation.configuration import (
     get_default_config,
     load_config,
     save_config,
+    set_hot_region_cells as _set_hot_region_cells_config,
+    set_maintain_hot_temperature as _set_maintain_hot_temperature_config,
     set_resolution,
     update_config as _update_config,
     validate_configuration,
@@ -446,7 +448,74 @@ class GuiController:
                 raise ValueError(f"{name} debe ser un entero positivo.")
             dims.append(int(value))
         config = set_resolution(self._config, nx=dims[0], ny=dims[1], nz=dims[2])
+        # La región caliente nunca puede exceder la nueva malla: si algún eje
+        # se reduce por debajo del tamaño actual, se recorta a la dimensión.
+        domain = _section(config, "domain")
+        grid = domain.get("grid_shape")
+        size = domain.get("domain_size")
+        initial = _section(config, "initial_conditions")
+        region = initial.get("hot_region_size")
+        try:
+            if (
+                isinstance(grid, (list, tuple))
+                and isinstance(size, (list, tuple))
+                and len(grid) == 3
+                and len(size) == 3
+                and isinstance(region, (list, tuple))
+                and len(region) == 3
+            ):
+                dx = float(size[0]) / float(grid[0])
+                limits = [float(n) * dx for n in grid]
+                clamped = [
+                    min(float(value), limit)
+                    for value, limit in zip(region, limits)
+                ]
+                if any(
+                    not math.isclose(a, b, rel_tol=0.0, abs_tol=1e-15)
+                    for a, b in zip(region, clamped)
+                ):
+                    initial["hot_region_size"] = clamped
+                    config["initial_conditions"] = initial
+        except (TypeError, ValueError, ZeroDivisionError):
+            pass
         return self._apply_config(config)
+
+    def set_hot_region_cells(
+        self, nx_cells: int, ny_cells: int, nz_cells: int
+    ) -> dict[str, Any]:
+        """Fija la región caliente en celdas y deriva sus dimensiones físicas."""
+        self._ensure_config_editable()
+        try:
+            config = _set_hot_region_cells_config(
+                self._config, nx_cells, ny_cells, nz_cells
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError(str(exc)) from exc
+        return self._apply_config(config)
+
+    def set_maintain_hot_temperature(self, enabled: bool) -> dict[str, Any]:
+        """Activa o desactiva la temperatura fija de la región caliente."""
+        self._ensure_config_editable()
+        if not isinstance(enabled, (bool, np.bool_)):
+            raise ValueError(
+                "maintain_hot_temperature debe ser un valor booleano."
+            )
+        config = _set_maintain_hot_temperature_config(
+            self._config, bool(enabled)
+        )
+        return self._apply_config(config)
+
+    @staticmethod
+    def _maintain_hot_temperature_in(config: Mapping[str, Any]) -> bool:
+        initial = config.get("initial_conditions")
+        if isinstance(initial, Mapping) and "maintain_hot_temperature" in initial:
+            return bool(initial.get("maintain_hot_temperature", False))
+        return bool(config.get("maintain_hot_temperature", False))
+
+    @property
+    def maintain_hot_temperature(self) -> bool:
+        """Indica si la configuración vigente usa fuente térmica permanente."""
+        return self._maintain_hot_temperature_in(self._config)
 
     # ------------------------------------------------------------ validacion
     def validate(self) -> dict[str, Any]:
@@ -849,10 +918,13 @@ class GuiController:
 
     def metrics_snapshot(self) -> dict[str, Any]:
         """Instantanea de metricas y progreso tomada de ``SimulationSession``."""
+        source_active = self._maintain_hot_temperature_in(self._config)
         base = {
             "prepared": False,
             "state": self._state,
             "state_label": self.state_label,
+            "maintain_hot_temperature": source_active,
+            "effective_diffusivity_applicable": not source_active,
             "iteration": None,
             "max_iterations": None,
             "time": None,
@@ -884,10 +956,13 @@ class GuiController:
             max(0.0, min(1.0, time_value / max_time)) if max_time > 0.0 else 0.0
         )
         static = self._session_static or {}
+        source_active = bool(session.maintain_hot_temperature)
         return {
             "prepared": True,
             "state": self._state,
             "state_label": self.state_label,
+            "maintain_hot_temperature": source_active,
+            "effective_diffusivity_applicable": not source_active,
             "iteration": int(session.get_iteration()),
             "max_iterations": int(session.max_steps),
             "time": time_value,
@@ -900,8 +975,16 @@ class GuiController:
             "thermal_gradient": current.get("thermal_gradient"),
             "homogenized": bool(summary.get("homogenized", False)),
             "homogenization_time": summary.get("homogenization_time"),
-            "effective_diffusivity": summary.get("effective_diffusivity"),
-            "effective_diffusivity_r2": summary.get("effective_diffusivity_r2"),
+            "effective_diffusivity": (
+                None
+                if source_active
+                else summary.get("effective_diffusivity")
+            ),
+            "effective_diffusivity_r2": (
+                None
+                if source_active
+                else summary.get("effective_diffusivity_r2")
+            ),
             "finish_reason": session.finish_reason,
             "grid_shape": static.get("grid_shape"),
             "total_cells": static.get("total_cells"),
@@ -942,12 +1025,21 @@ class GuiController:
                 "Resultado de una simulacion interactiva ejecutada desde la GUI; "
                 "no forma parte del lote experimental oficial."
             )
+        source_active = bool(session.maintain_hot_temperature)
+        if source_active:
+            notes += (
+                " La región caliente se mantiene a temperatura constante "
+                "(fuente térmica permanente): conservación de energía y "
+                "difusividad efectiva no aplicables; no forma parte del diseño "
+                "experimental oficial."
+            )
         metadata = {
             "execution_mode": "interactive",
             "interactive": True,
             "source": "gui_interactive",
             "official_batch": False,
-            "gui_version": "0.7",
+            "gui_version": "0.9.3",
+            "maintain_hot_temperature": source_active,
             "notes": notes,
         }
         paths = export_results(
@@ -999,6 +1091,20 @@ class GuiController:
         simulation = _section(self._config, "simulation")
         initial = _section(self._config, "initial_conditions")
         grid = self.grid_summary()
+        hot_region_size = copy.deepcopy(initial.get("hot_region_size"))
+        hot_region_cells = None
+        if (
+            isinstance(hot_region_size, (list, tuple))
+            and len(hot_region_size) == 3
+            and grid["dx"] not in (None, 0)
+        ):
+            parsed = [_numeric(value) for value in hot_region_size]
+            if all(value is not None and value > 0 for value in parsed):
+                hot_region_cells = [
+                    max(1, int(round(float(value) / float(grid["dx"]))))
+                    for value in parsed
+                    if value is not None
+                ]
         return {
             "material": physics.get("material"),
             "diffusivity": physics.get("diffusivity"),
@@ -1007,7 +1113,11 @@ class GuiController:
             "max_time": simulation.get("max_time"),
             "ambient_temperature": initial.get("ambient_temperature"),
             "hot_temperature": initial.get("hot_temperature"),
-            "hot_region_size": copy.deepcopy(initial.get("hot_region_size")),
+            "hot_region_size": hot_region_size,
+            "hot_region_cells": hot_region_cells,
+            "maintain_hot_temperature": self._maintain_hot_temperature_in(
+                self._config
+            ),
             "dx": grid["dx"],
             "domain_size": grid["domain_size"],
             "grid_shape": grid["grid_shape"],
@@ -1040,6 +1150,9 @@ class GuiController:
                 "free_temperature_min": None,
                 "free_temperature_max": None,
                 "free_temperature_mean": None,
+                "maintain_hot_temperature": self._maintain_hot_temperature_in(
+                    self._config
+                ),
                 "uses_provisional": bool(dependencies.get("uses_provisional", False)),
                 "dependency_info": dependencies,
             }
@@ -1070,6 +1183,9 @@ class GuiController:
             "free_temperature_min": temp_min,
             "free_temperature_max": temp_max,
             "free_temperature_mean": temp_mean,
+            "maintain_hot_temperature": bool(
+                self._session.maintain_hot_temperature
+            ),
             "uses_provisional": bool(self._session.uses_provisional),
             "dependency_info": dependencies,
         }

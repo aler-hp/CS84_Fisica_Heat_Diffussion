@@ -1,4 +1,16 @@
-# Módulo de simulación (`src/simulation/`) — Responsable: I1
+# Módulo de simulación (`src/simulation/`)
+
+> **V0.9.3 — fuente térmica permanente opcional.** `HeatSimulator` acepta
+> `fixed_temperature_mask` y `fixed_temperature` (keyword-only) y los aplica en
+> cada iteración física mediante `update_temperature`. `from_config` activa la
+> fuente solo si `initial_conditions.maintain_hot_temperature` es `true`,
+> fijando las celdas libres de la región caliente inicial a
+> `initial_conditions.hot_temperature`; las celdas bloqueadas nunca cambian y
+> quedan fuera de la fuente. Ausente o `false` conserva el comportamiento
+> clásico sin fuentes y la conservación de energía. Con fuente activa la suma
+> térmica aumenta, la media puede cambiar y la región caliente se define con
+> `hot_region_size` (metros) centrada por `central_hot_region`. `reset()`
+> restaura el campo inicial y mantiene la fuente activa. — Responsable: I1
 
 ## Objetivo del módulo
 

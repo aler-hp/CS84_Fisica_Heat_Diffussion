@@ -22,7 +22,15 @@ cúbica uniforme:
   igual a la celda frontera).
 - Obstáculos **perfectamente aislantes**: una celda bloqueada no intercambia
   calor con sus vecinas y no modifica su propio valor durante la simulación.
-- Sin fuentes continuas de calor.
+- Por defecto, sin fuentes continuas de calor
+  (`initial_conditions.maintain_hot_temperature` ausente o `false`).
+- Modo opcional avanzado (V0.9.3): si
+  `initial_conditions.maintain_hot_temperature` es `true`, las celdas libres
+  de la región caliente inicial se mantienen a `initial_conditions.hot_temperature`
+  en cada iteración física como única fuente térmica permanente, fija e
+  inmóvil. No se admiten fuentes múltiples, móviles o variables en el tiempo.
+  La región caliente se define con `hot_region_size` (metros, derivado de
+  `celdas · dx`) y se centra con el generador `central_hot_region`.
 
 ## 2. Convenciones de datos y unidades
 
@@ -69,7 +77,14 @@ T_i^{n+1} = T_i^n                                                 si i está blo
 Propiedades exigidas:
 
 - Conservación de la energía térmica en celdas libres (suma de temperaturas
-  sobre celdas libres invariante salvo error de redondeo).
+  sobre celdas libres invariante salvo error de redondeo) en el modo sin
+  fuente permanente.
+- Con `maintain_hot_temperature = true`, la suma de temperaturas de celdas
+  libres aumenta al introducir energía la fuente fija; la conservación de
+  energía deja de ser un criterio aplicable y la temperatura media puede
+  cambiar. Las celdas bloqueadas siguen siendo invariantes (si un obstáculo
+  coincide con la región caliente cuando `protect_hot_region = false`, la celda
+  bloqueada no se fija).
 - Las celdas bloqueadas no cambian su valor.
 - Una barrera interna completa divide el dominio en regiones térmicamente
   independientes.

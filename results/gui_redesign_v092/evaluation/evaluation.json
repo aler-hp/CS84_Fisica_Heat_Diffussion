@@ -1,0 +1,1790 @@
+{
+  "generated_at_utc": "2026-12-17T09:42:43Z",
+  "source": "simulador real I1/I2/I3 via GuiController/SimulationSession",
+  "field_cmap": "blue-cyan-yellow-red",
+  "field_cmap_colors": [
+    "#2563EB",
+    "#22D3EE",
+    "#FDE047",
+    "#F97316",
+    "#DC2626"
+  ],
+  "thermal_opacity_floor": 0.008,
+  "times_s": [
+    0.0,
+    0.025,
+    0.05,
+    0.1,
+    0.2,
+    0.35
+  ],
+  "scenarios": {
+    "baseline": {
+      "config": "baseline",
+      "density": null,
+      "times": {
+        "0.000": {
+          "time_s": 0.0,
+          "iteration": 0,
+          "temperature_min": 20.0,
+          "temperature_max": 80.0,
+          "temperature_mean": 20.48,
+          "variance": 28.569600000000005,
+          "gradient": 200.0,
+          "homogenized": false,
+          "obstacles": 0,
+          "raw_contrast": 60.0,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 35.25,
+              "std_luminance": 19.432,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3378
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 35.25,
+              "std_luminance": 19.432,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3378
+            }
+          }
+        },
+        "0.025": {
+          "time_s": 0.025,
+          "iteration": 25,
+          "temperature_min": 20.0,
+          "temperature_max": 40.7934,
+          "temperature_mean": 20.48,
+          "variance": 3.3948847580682964,
+          "gradient": 141.16883533859922,
+          "homogenized": false,
+          "obstacles": 0,
+          "raw_contrast": 20.79335,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.1096,
+                0.25816
+              ],
+              "adaptive_reference_contrast": 50.198338,
+              "camera_preserved": true,
+              "mean_luminance": 37.747,
+              "std_luminance": 27.073,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3378
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 20.79335,
+              "camera_preserved": true,
+              "mean_luminance": 40.14,
+              "std_luminance": 33.154,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3397
+            }
+          }
+        },
+        "0.050": {
+          "time_s": 0.05,
+          "iteration": 50,
+          "temperature_min": 20.0,
+          "temperature_max": 29.3194,
+          "temperature_mean": 20.48,
+          "variance": 1.364595568449507,
+          "gradient": 107.14184105893558,
+          "homogenized": false,
+          "obstacles": 0,
+          "raw_contrast": 9.31944,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.04379,
+                0.09613
+              ],
+              "adaptive_reference_contrast": 17.924873,
+              "camera_preserved": true,
+              "mean_luminance": 37.411,
+              "std_luminance": 25.113,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3378
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 9.31944,
+              "camera_preserved": true,
+              "mean_luminance": 42.124,
+              "std_luminance": 35.821,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3403
+            }
+          }
+        },
+        "0.100": {
+          "time_s": 0.1,
+          "iteration": 100,
+          "temperature_min": 20.0025,
+          "temperature_max": 23.7328,
+          "temperature_mean": 20.48,
+          "variance": 0.4129304665855206,
+          "gradient": 72.0345881710526,
+          "homogenized": false,
+          "obstacles": 0,
+          "raw_contrast": 3.730241,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.0189,
+                0.03483
+              ],
+              "adaptive_reference_contrast": 7.92214,
+              "camera_preserved": true,
+              "mean_luminance": 36.784,
+              "std_luminance": 22.935,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3378
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 3.730241,
+              "camera_preserved": true,
+              "mean_luminance": 46.239,
+              "std_luminance": 40.484,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3407
+            }
+          }
+        },
+        "0.200": {
+          "time_s": 0.2,
+          "iteration": 200,
+          "temperature_min": 20.0896,
+          "temperature_max": 21.421,
+          "temperature_mean": 20.48,
+          "variance": 0.07090588303578736,
+          "gradient": 34.504658100869925,
+          "homogenized": false,
+          "obstacles": 0,
+          "raw_contrast": 1.331408,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.00821,
+                0.01136,
+                0.01564
+              ],
+              "adaptive_reference_contrast": 3.130533,
+              "camera_preserved": true,
+              "mean_luminance": 36.047,
+              "std_luminance": 21.019,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3378
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 1.331408,
+              "camera_preserved": true,
+              "mean_luminance": 55.685,
+              "std_luminance": 47.378,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3568
+            }
+          }
+        },
+        "0.350": {
+          "time_s": 0.35,
+          "iteration": 350,
+          "temperature_min": 20.3017,
+          "temperature_max": 20.7184,
+          "temperature_mean": 20.48,
+          "variance": 0.007254359061994181,
+          "gradient": 11.487381715828027,
+          "homogenized": true,
+          "obstacles": 0,
+          "raw_contrast": 0.416734,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.00902,
+                0.01002,
+                0.01115
+              ],
+              "adaptive_reference_contrast": 1.10274,
+              "camera_preserved": true,
+              "mean_luminance": 35.816,
+              "std_luminance": 20.395,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3378
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 0.416734,
+              "camera_preserved": true,
+              "mean_luminance": 64.33,
+              "std_luminance": 50.457,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.4233
+            }
+          }
+        }
+      },
+      "camera_preserved": true,
+      "axes_visible": true,
+      "slices": {
+        "XY": {
+          "viewer_mode": "slice",
+          "slice_axis": "XY",
+          "slice_index": 12
+        },
+        "XZ": {
+          "viewer_mode": "slice",
+          "slice_axis": "XZ",
+          "slice_index": 12
+        },
+        "YZ": {
+          "viewer_mode": "slice",
+          "slice_axis": "YZ",
+          "slice_index": 12
+        }
+      },
+      "contact_sheet": "results/gui_redesign_v092/evaluation/contact_baseline.png",
+      "slices_contact_sheet": "results/gui_redesign_v092/evaluation/contact_baseline_slices_t0.050.png"
+    },
+    "random_20": {
+      "config": "random",
+      "density": 0.2,
+      "times": {
+        "0.000": {
+          "time_s": 0.0,
+          "iteration": 0,
+          "temperature_min": 20.0,
+          "temperature_max": 80.0,
+          "temperature_mean": 20.6,
+          "variance": 35.64,
+          "gradient": 252.46904993740438,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 60.0,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 61.486,
+              "std_luminance": 51.332,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3864
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 61.486,
+              "std_luminance": 51.332,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3864
+            }
+          }
+        },
+        "0.025": {
+          "time_s": 0.025,
+          "iteration": 25,
+          "temperature_min": 20.0,
+          "temperature_max": 46.5126,
+          "temperature_mean": 20.6,
+          "variance": 7.165536142585899,
+          "gradient": 168.5191957564962,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 26.512616,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.14734,
+                0.35109
+              ],
+              "adaptive_reference_contrast": 51.628154,
+              "camera_preserved": true,
+              "mean_luminance": 62.317,
+              "std_luminance": 52.328,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3864
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 26.512616,
+              "camera_preserved": true,
+              "mean_luminance": 63.547,
+              "std_luminance": 53.674,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.388
+            }
+          }
+        },
+        "0.050": {
+          "time_s": 0.05,
+          "iteration": 50,
+          "temperature_min": 20.0,
+          "temperature_max": 34.7622,
+          "temperature_mean": 20.6,
+          "variance": 3.631732351662492,
+          "gradient": 134.60019869653948,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 14.762177,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.07308,
+                0.16825
+              ],
+              "adaptive_reference_contrast": 23.575006,
+              "camera_preserved": true,
+              "mean_luminance": 62.201,
+              "std_luminance": 52.139,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3864
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 14.762177,
+              "camera_preserved": true,
+              "mean_luminance": 63.904,
+              "std_luminance": 54.119,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3887
+            }
+          }
+        },
+        "0.100": {
+          "time_s": 0.1,
+          "iteration": 100,
+          "temperature_min": 20.0,
+          "temperature_max": 27.3529,
+          "temperature_mean": 20.6,
+          "variance": 1.4328938915513016,
+          "gradient": 102.09882700301424,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 7.352874,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.0343,
+                0.07276
+              ],
+              "adaptive_reference_contrast": 12.909851,
+              "camera_preserved": true,
+              "mean_luminance": 62.08,
+              "std_luminance": 51.96,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3864
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 7.352874,
+              "camera_preserved": true,
+              "mean_luminance": 63.772,
+              "std_luminance": 53.783,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3891
+            }
+          }
+        },
+        "0.200": {
+          "time_s": 0.2,
+          "iteration": 200,
+          "temperature_min": 20.0,
+          "temperature_max": 23.1738,
+          "temperature_mean": 20.6,
+          "variance": 0.3672808778386119,
+          "gradient": 62.58555976233926,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 3.173764,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.01682,
+                0.02973
+              ],
+              "adaptive_reference_contrast": 6.308097,
+              "camera_preserved": true,
+              "mean_luminance": 62.04,
+              "std_luminance": 51.905,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3864
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 3.173764,
+              "camera_preserved": true,
+              "mean_luminance": 63.306,
+              "std_luminance": 52.934,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3894
+            }
+          }
+        },
+        "0.350": {
+          "time_s": 0.35,
+          "iteration": 350,
+          "temperature_min": 20.0,
+          "temperature_max": 21.485,
+          "temperature_mean": 20.6,
+          "variance": 0.06983617817497983,
+          "gradient": 29.8364673076728,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 1.485042,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.01129,
+                0.01609
+              ],
+              "adaptive_reference_contrast": 2.751583,
+              "camera_preserved": true,
+              "mean_luminance": 62.048,
+              "std_luminance": 51.913,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3864
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 1.485042,
+              "camera_preserved": true,
+              "mean_luminance": 64.616,
+              "std_luminance": 52.15,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.4125
+            }
+          }
+        }
+      },
+      "camera_preserved": true,
+      "axes_visible": true,
+      "slices": {},
+      "contact_sheet": "results/gui_redesign_v092/evaluation/contact_random_20.png"
+    },
+    "random_30": {
+      "config": "random",
+      "density": 0.3,
+      "times": {
+        "0.000": {
+          "time_s": 0.0,
+          "iteration": 0,
+          "temperature_min": 20.0,
+          "temperature_max": 80.0,
+          "temperature_mean": 20.6857,
+          "variance": 40.67449097049959,
+          "gradient": 297.28624028364925,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 60.0,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 63.602,
+              "std_luminance": 52.394,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3978
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 63.602,
+              "std_luminance": 52.394,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3978
+            }
+          }
+        },
+        "0.025": {
+          "time_s": 0.025,
+          "iteration": 25,
+          "temperature_min": 20.0,
+          "temperature_max": 50.4136,
+          "temperature_mean": 20.6857,
+          "variance": 10.773234948199464,
+          "gradient": 181.50771728266363,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 30.413623,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.17456,
+                0.41811
+              ],
+              "adaptive_reference_contrast": 52.603406,
+              "camera_preserved": true,
+              "mean_luminance": 64.326,
+              "std_luminance": 53.245,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3978
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 30.413623,
+              "camera_preserved": true,
+              "mean_luminance": 65.369,
+              "std_luminance": 54.26,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3992
+            }
+          }
+        },
+        "0.050": {
+          "time_s": 0.05,
+          "iteration": 50,
+          "temperature_min": 20.0,
+          "temperature_max": 41.5054,
+          "temperature_mean": 20.6857,
+          "variance": 6.336164843551936,
+          "gradient": 147.21082214082594,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 21.505393,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.11414,
+                0.26935
+              ],
+              "adaptive_reference_contrast": 28.186565,
+              "camera_preserved": true,
+              "mean_luminance": 64.275,
+              "std_luminance": 53.164,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3978
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 21.505393,
+              "camera_preserved": true,
+              "mean_luminance": 65.723,
+              "std_luminance": 54.725,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3996
+            }
+          }
+        },
+        "0.100": {
+          "time_s": 0.1,
+          "iteration": 100,
+          "temperature_min": 20.0,
+          "temperature_max": 32.1121,
+          "temperature_mean": 20.6857,
+          "variance": 3.019918510697338,
+          "gradient": 118.0305233022562,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 12.112091,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.05832,
+                0.13191
+              ],
+              "adaptive_reference_contrast": 19.157067,
+              "camera_preserved": true,
+              "mean_luminance": 64.158,
+              "std_luminance": 52.992,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3978
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 12.112091,
+              "camera_preserved": true,
+              "mean_luminance": 65.875,
+              "std_luminance": 54.844,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.4001
+            }
+          }
+        },
+        "0.200": {
+          "time_s": 0.2,
+          "iteration": 200,
+          "temperature_min": 20.0,
+          "temperature_max": 25.7639,
+          "temperature_mean": 20.6857,
+          "variance": 1.0095511941125186,
+          "gradient": 83.08299675337925,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 5.763933,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.02717,
+                0.05519
+              ],
+              "adaptive_reference_contrast": 10.525051,
+              "camera_preserved": true,
+              "mean_luminance": 64.087,
+              "std_luminance": 52.896,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3978
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 5.763933,
+              "camera_preserved": true,
+              "mean_luminance": 65.65,
+              "std_luminance": 54.424,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.4005
+            }
+          }
+        },
+        "0.350": {
+          "time_s": 0.35,
+          "iteration": 350,
+          "temperature_min": 20.0,
+          "temperature_max": 22.8038,
+          "temperature_mean": 20.6857,
+          "variance": 0.26794155592564906,
+          "gradient": 48.41422250005045,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 2.803831,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.01551,
+                0.02649
+              ],
+              "adaptive_reference_contrast": 5.023907,
+              "camera_preserved": true,
+              "mean_luminance": 64.075,
+              "std_luminance": 52.881,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3978
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 2.803831,
+              "camera_preserved": true,
+              "mean_luminance": 65.413,
+              "std_luminance": 53.601,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.4075
+            }
+          }
+        }
+      },
+      "camera_preserved": true,
+      "axes_visible": true,
+      "slices": {},
+      "contact_sheet": "results/gui_redesign_v092/evaluation/contact_random_30.png"
+    },
+    "ordered_20": {
+      "config": "ordered",
+      "density": 0.2,
+      "times": {
+        "0.000": {
+          "time_s": 0.0,
+          "iteration": 0,
+          "temperature_min": 20.0,
+          "temperature_max": 80.0,
+          "temperature_mean": 20.6,
+          "variance": 35.64,
+          "gradient": 232.81936076789543,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 60.0,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 60.642,
+              "std_luminance": 51.224,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.37
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 60.642,
+              "std_luminance": 51.224,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.37
+            }
+          }
+        },
+        "0.025": {
+          "time_s": 0.025,
+          "iteration": 25,
+          "temperature_min": 20.0,
+          "temperature_max": 47.7455,
+          "temperature_mean": 20.6,
+          "variance": 7.331285001534685,
+          "gradient": 171.92128170177205,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 27.745523,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.15582,
+                0.37197
+              ],
+              "adaptive_reference_contrast": 51.936381,
+              "camera_preserved": true,
+              "mean_luminance": 61.497,
+              "std_luminance": 52.255,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.37
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 27.745523,
+              "camera_preserved": true,
+              "mean_luminance": 62.656,
+              "std_luminance": 53.522,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3715
+            }
+          }
+        },
+        "0.050": {
+          "time_s": 0.05,
+          "iteration": 50,
+          "temperature_min": 20.0,
+          "temperature_max": 35.2582,
+          "temperature_mean": 20.6,
+          "variance": 3.4024108548374903,
+          "gradient": 139.10015186585633,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 15.258222,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.07594,
+                0.17529
+              ],
+              "adaptive_reference_contrast": 24.623698,
+              "camera_preserved": true,
+              "mean_luminance": 61.374,
+              "std_luminance": 52.051,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.37
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 15.258222,
+              "camera_preserved": true,
+              "mean_luminance": 63.023,
+              "std_luminance": 53.988,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3722
+            }
+          }
+        },
+        "0.100": {
+          "time_s": 0.1,
+          "iteration": 100,
+          "temperature_min": 20.0004,
+          "temperature_max": 27.0093,
+          "temperature_mean": 20.6,
+          "variance": 1.191348822893522,
+          "gradient": 103.52599225948565,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 7.008895,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.03272,
+                0.06885
+              ],
+              "adaptive_reference_contrast": 13.19589,
+              "camera_preserved": true,
+              "mean_luminance": 61.247,
+              "std_luminance": 51.861,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.37
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 7.008895,
+              "camera_preserved": true,
+              "mean_luminance": 62.869,
+              "std_luminance": 53.613,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3727
+            }
+          }
+        },
+        "0.200": {
+          "time_s": 0.2,
+          "iteration": 200,
+          "temperature_min": 20.0386,
+          "temperature_max": 22.7557,
+          "temperature_mean": 20.6,
+          "variance": 0.2668964850178599,
+          "gradient": 59.73007046700825,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 2.717132,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.00807,
+                0.01548,
+                0.02608
+              ],
+              "adaptive_reference_contrast": 5.935955,
+              "camera_preserved": true,
+              "mean_luminance": 61.215,
+              "std_luminance": 51.817,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.37
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 2.717132,
+              "camera_preserved": true,
+              "mean_luminance": 62.263,
+              "std_luminance": 52.61,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3731
+            }
+          }
+        },
+        "0.350": {
+          "time_s": 0.35,
+          "iteration": 350,
+          "temperature_min": 20.2243,
+          "temperature_max": 21.2657,
+          "temperature_mean": 20.6,
+          "variance": 0.04241147312347315,
+          "gradient": 25.87128007210818,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 1.041379,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.00869,
+                0.0113,
+                0.01458
+              ],
+              "adaptive_reference_contrast": 2.298194,
+              "camera_preserved": true,
+              "mean_luminance": 61.225,
+              "std_luminance": 51.833,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.37
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 1.041379,
+              "camera_preserved": true,
+              "mean_luminance": 64.658,
+              "std_luminance": 51.597,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.4225
+            }
+          }
+        }
+      },
+      "camera_preserved": true,
+      "axes_visible": true,
+      "slices": {},
+      "contact_sheet": "results/gui_redesign_v092/evaluation/contact_ordered_20.png"
+    },
+    "ordered_30": {
+      "config": "ordered",
+      "density": 0.3,
+      "times": {
+        "0.000": {
+          "time_s": 0.0,
+          "iteration": 0,
+          "temperature_min": 20.0,
+          "temperature_max": 80.0,
+          "temperature_mean": 20.6857,
+          "variance": 40.67449097049959,
+          "gradient": 318.82591093117406,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 60.0,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 61.59,
+              "std_luminance": 51.644,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3788
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 61.59,
+              "std_luminance": 51.644,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3788
+            }
+          }
+        },
+        "0.025": {
+          "time_s": 0.025,
+          "iteration": 25,
+          "temperature_min": 20.0,
+          "temperature_max": 45.5731,
+          "temperature_mean": 20.6857,
+          "variance": 8.742696791856025,
+          "gradient": 178.02441778426623,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 25.57307,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.14095,
+                0.33537
+              ],
+              "adaptive_reference_contrast": 51.393268,
+              "camera_preserved": true,
+              "mean_luminance": 62.448,
+              "std_luminance": 52.674,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3788
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 25.57307,
+              "camera_preserved": true,
+              "mean_luminance": 63.753,
+              "std_luminance": 54.128,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3804
+            }
+          }
+        },
+        "0.050": {
+          "time_s": 0.05,
+          "iteration": 50,
+          "temperature_min": 20.0,
+          "temperature_max": 35.2861,
+          "temperature_mean": 20.6857,
+          "variance": 4.884789589161331,
+          "gradient": 142.67770233591813,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 15.286089,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.0761,
+                0.17569
+              ],
+              "adaptive_reference_contrast": 23.001325,
+              "camera_preserved": true,
+              "mean_luminance": 62.342,
+              "std_luminance": 52.501,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3788
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 15.286089,
+              "camera_preserved": true,
+              "mean_luminance": 64.091,
+              "std_luminance": 54.556,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.381
+            }
+          }
+        },
+        "0.100": {
+          "time_s": 0.1,
+          "iteration": 100,
+          "temperature_min": 20.0,
+          "temperature_max": 28.4699,
+          "temperature_mean": 20.6857,
+          "variance": 2.1326024203041443,
+          "gradient": 111.32647550412239,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 8.469889,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.03961,
+                0.08583
+              ],
+              "adaptive_reference_contrast": 13.582039,
+              "camera_preserved": true,
+              "mean_luminance": 62.206,
+              "std_luminance": 52.299,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3788
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 8.469889,
+              "camera_preserved": true,
+              "mean_luminance": 63.964,
+              "std_luminance": 54.228,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3814
+            }
+          }
+        },
+        "0.200": {
+          "time_s": 0.2,
+          "iteration": 200,
+          "temperature_min": 20.0116,
+          "temperature_max": 23.9971,
+          "temperature_mean": 20.6857,
+          "variance": 0.6268862383040273,
+          "gradient": 73.60257371020569,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 3.985485,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.00801,
+                0.01995,
+                0.03732
+              ],
+              "adaptive_reference_contrast": 7.348788,
+              "camera_preserved": true,
+              "mean_luminance": 62.148,
+              "std_luminance": 52.22,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3788
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 3.985485,
+              "camera_preserved": true,
+              "mean_luminance": 63.485,
+              "std_luminance": 53.45,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3817
+            }
+          }
+        },
+        "0.350": {
+          "time_s": 0.35,
+          "iteration": 350,
+          "temperature_min": 20.1285,
+          "temperature_max": 21.9549,
+          "temperature_mean": 20.6857,
+          "variance": 0.1402146381982708,
+          "gradient": 39.08979041110069,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 1.826411,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.00834,
+                0.0131,
+                0.01957
+              ],
+              "adaptive_reference_contrast": 3.445717,
+              "camera_preserved": true,
+              "mean_luminance": 62.147,
+              "std_luminance": 52.22,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3788
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 1.826411,
+              "camera_preserved": true,
+              "mean_luminance": 63.99,
+              "std_luminance": 52.368,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.4087
+            }
+          }
+        }
+      },
+      "camera_preserved": true,
+      "axes_visible": true,
+      "slices": {},
+      "contact_sheet": "results/gui_redesign_v092/evaluation/contact_ordered_30.png"
+    },
+    "clustered_20": {
+      "config": "clustered",
+      "density": 0.2,
+      "times": {
+        "0.000": {
+          "time_s": 0.0,
+          "iteration": 0,
+          "temperature_min": 20.0,
+          "temperature_max": 80.0,
+          "temperature_mean": 20.6,
+          "variance": 35.64,
+          "gradient": 243.62606232294618,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 60.0,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 56.79,
+              "std_luminance": 48.175,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3722
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 56.79,
+              "std_luminance": 48.175,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3722
+            }
+          }
+        },
+        "0.025": {
+          "time_s": 0.025,
+          "iteration": 25,
+          "temperature_min": 20.0,
+          "temperature_max": 45.0514,
+          "temperature_mean": 20.6,
+          "variance": 6.524072737057828,
+          "gradient": 157.3244659723721,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 25.051438,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.13744,
+                0.32671
+              ],
+              "adaptive_reference_contrast": 51.262859,
+              "camera_preserved": true,
+              "mean_luminance": 57.794,
+              "std_luminance": 49.52,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3722
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 25.051438,
+              "camera_preserved": true,
+              "mean_luminance": 59.112,
+              "std_luminance": 51.202,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3739
+            }
+          }
+        },
+        "0.050": {
+          "time_s": 0.05,
+          "iteration": 50,
+          "temperature_min": 20.0,
+          "temperature_max": 33.9496,
+          "temperature_mean": 20.6,
+          "variance": 3.3554733510163275,
+          "gradient": 125.20660247547451,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 13.949617,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.06847,
+                0.15688
+              ],
+              "adaptive_reference_contrast": 22.275983,
+              "camera_preserved": true,
+              "mean_luminance": 57.652,
+              "std_luminance": 49.255,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3722
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 13.949617,
+              "camera_preserved": true,
+              "mean_luminance": 59.41,
+              "std_luminance": 51.557,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3745
+            }
+          }
+        },
+        "0.100": {
+          "time_s": 0.1,
+          "iteration": 100,
+          "temperature_min": 20.0,
+          "temperature_max": 29.2168,
+          "temperature_mean": 20.6,
+          "variance": 1.3519537537855737,
+          "gradient": 95.30936548118243,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 9.216845,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.04328,
+                0.09487
+              ],
+              "adaptive_reference_contrast": 12.766424,
+              "camera_preserved": true,
+              "mean_luminance": 57.518,
+              "std_luminance": 49.027,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3722
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 9.216845,
+              "camera_preserved": true,
+              "mean_luminance": 59.412,
+              "std_luminance": 51.145,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3747
+            }
+          }
+        },
+        "0.200": {
+          "time_s": 0.2,
+          "iteration": 200,
+          "temperature_min": 20.0,
+          "temperature_max": 23.7004,
+          "temperature_mean": 20.6,
+          "variance": 0.3468285309089841,
+          "gradient": 57.09885035115402,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 3.700424,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.01877,
+                0.03452
+              ],
+              "adaptive_reference_contrast": 7.83774,
+              "camera_preserved": true,
+              "mean_luminance": 57.472,
+              "std_luminance": 48.947,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3722
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 3.700424,
+              "camera_preserved": true,
+              "mean_luminance": 60.653,
+              "std_luminance": 51.357,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3756
+            }
+          }
+        },
+        "0.350": {
+          "time_s": 0.35,
+          "iteration": 350,
+          "temperature_min": 20.0,
+          "temperature_max": 21.5605,
+          "temperature_mean": 20.6,
+          "variance": 0.0671873608383157,
+          "gradient": 26.12249174037516,
+          "homogenized": false,
+          "obstacles": 3125,
+          "raw_contrast": 1.560544,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.01151,
+                0.01663
+              ],
+              "adaptive_reference_contrast": 3.165454,
+              "camera_preserved": true,
+              "mean_luminance": 57.487,
+              "std_luminance": 48.947,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3722
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 1.560544,
+              "camera_preserved": true,
+              "mean_luminance": 63.557,
+              "std_luminance": 51.447,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.408
+            }
+          }
+        }
+      },
+      "camera_preserved": true,
+      "axes_visible": true,
+      "slices": {},
+      "contact_sheet": "results/gui_redesign_v092/evaluation/contact_clustered_20.png"
+    },
+    "clustered_30": {
+      "config": "clustered",
+      "density": 0.3,
+      "times": {
+        "0.000": {
+          "time_s": 0.0,
+          "iteration": 0,
+          "temperature_min": 20.0,
+          "temperature_max": 80.0,
+          "temperature_mean": 20.6857,
+          "variance": 40.67449097049959,
+          "gradient": 231.56089193825042,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 60.0,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 59.763,
+              "std_luminance": 50.138,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3815
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 60.0,
+              "camera_preserved": true,
+              "mean_luminance": 59.763,
+              "std_luminance": 50.138,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3815
+            }
+          }
+        },
+        "0.025": {
+          "time_s": 0.025,
+          "iteration": 25,
+          "temperature_min": 20.0,
+          "temperature_max": 54.3475,
+          "temperature_mean": 20.6857,
+          "variance": 11.619875281085895,
+          "gradient": 166.6844547966141,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 34.347549,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.20309,
+                0.48837
+              ],
+              "adaptive_reference_contrast": 53.586887,
+              "camera_preserved": true,
+              "mean_luminance": 60.637,
+              "std_luminance": 51.237,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3815
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 34.347549,
+              "camera_preserved": true,
+              "mean_luminance": 61.506,
+              "std_luminance": 52.115,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3828
+            }
+          }
+        },
+        "0.050": {
+          "time_s": 0.05,
+          "iteration": 50,
+          "temperature_min": 20.0,
+          "temperature_max": 44.7449,
+          "temperature_mean": 20.6857,
+          "variance": 6.749460649959929,
+          "gradient": 138.64624308875213,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 24.744938,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.13538,
+                0.32165
+              ],
+              "adaptive_reference_contrast": 31.946896,
+              "camera_preserved": true,
+              "mean_luminance": 60.598,
+              "std_luminance": 51.167,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3815
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 24.744938,
+              "camera_preserved": true,
+              "mean_luminance": 61.905,
+              "std_luminance": 52.687,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3832
+            }
+          }
+        },
+        "0.100": {
+          "time_s": 0.1,
+          "iteration": 100,
+          "temperature_min": 20.0,
+          "temperature_max": 33.6503,
+          "temperature_mean": 20.6857,
+          "variance": 3.095778712649411,
+          "gradient": 111.03167029159589,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 13.65027,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.06678,
+                0.15274
+              ],
+              "adaptive_reference_contrast": 21.971271,
+              "camera_preserved": true,
+              "mean_luminance": 60.464,
+              "std_luminance": 50.946,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3815
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 13.65027,
+              "camera_preserved": true,
+              "mean_luminance": 62.148,
+              "std_luminance": 52.958,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3838
+            }
+          }
+        },
+        "0.200": {
+          "time_s": 0.2,
+          "iteration": 200,
+          "temperature_min": 20.0,
+          "temperature_max": 26.47,
+          "temperature_mean": 20.6857,
+          "variance": 0.9917040233309123,
+          "gradient": 75.91939934666195,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 6.469995,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.03027,
+                0.06284
+              ],
+              "adaptive_reference_contrast": 11.855201,
+              "camera_preserved": true,
+              "mean_luminance": 60.367,
+              "std_luminance": 50.798,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3815
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 6.469995,
+              "camera_preserved": true,
+              "mean_luminance": 62.171,
+              "std_luminance": 52.579,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3842
+            }
+          }
+        },
+        "0.350": {
+          "time_s": 0.35,
+          "iteration": 350,
+          "temperature_min": 20.0,
+          "temperature_max": 22.8634,
+          "temperature_mean": 20.6857,
+          "variance": 0.25418811447672707,
+          "gradient": 42.34709998154613,
+          "homogenized": false,
+          "obstacles": 4688,
+          "raw_contrast": 2.863379,
+          "modes": {
+            "absolute": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.01572,
+                0.027
+              ],
+              "adaptive_reference_contrast": 5.568341,
+              "camera_preserved": true,
+              "mean_luminance": 60.36,
+              "std_luminance": 50.776,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.3815
+            },
+            "adaptive": {
+              "opacity_min_mid_max": [
+                0.008,
+                0.41088,
+                1.0
+              ],
+              "adaptive_reference_contrast": 2.863379,
+              "camera_preserved": true,
+              "mean_luminance": 63.62,
+              "std_luminance": 52.182,
+              "max_luminance": 232.268,
+              "lit_fraction": 0.4056
+            }
+          }
+        }
+      },
+      "camera_preserved": true,
+      "axes_visible": true,
+      "slices": {},
+      "contact_sheet": "results/gui_redesign_v092/evaluation/contact_clustered_30.png"
+    }
+  }
+}

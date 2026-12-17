@@ -266,3 +266,44 @@ def test_temporal_metrics_reject_invalid_series_and_fit_windows():
     assert effective_diffusivity(times, moments, (-1.0, 2.0)) is None
     assert effective_diffusivity(times, moments, (0.0, 2.0)) is not None
     assert effective_diffusivity(times, moments[::-1], (0.0, 2.0)) is None
+
+def test_tracker_maintain_hot_temperature_disables_effective_diffusivity():
+    config = {
+        "run_id": "source_metrics",
+        "domain": {"grid_shape": [3, 3, 3], "domain_size": [0.003, 0.003, 0.003]},
+        "simulation": {"dt": 1.0},
+        "evaluation": {
+            "homogenization_threshold": 0.1,
+            "effective_diffusivity_fit_window": [0.0, 2.0],
+        },
+        "initial_conditions": {
+            "ambient_temperature": 0.0,
+            "hot_temperature": 80.0,
+            "hot_region_size": [0.001, 0.001, 0.001],
+            "maintain_hot_temperature": True,
+        },
+    }
+    mask = np.zeros((3, 3, 3), dtype=bool)
+    tracker = MetricsTracker.from_config(config, mask)
+    assert tracker.maintain_hot_temperature is True
+    assert tracker.effective_diffusivity_applicable is False
+    fields = []
+    for location in ((1, 1, 1), (0, 1, 1), (0, 0, 1)):
+        field = np.zeros((3, 3, 3), dtype=np.float64)
+        field[location] = 1.0
+        fields.append(field)
+    for time_value, field in enumerate(fields):
+        tracker.update(field, float(time_value))
+    summary = tracker.get_summary()
+    assert summary["effective_diffusivity"] is None
+    assert summary["effective_diffusivity_r2"] is None
+    assert "final_variance" in summary and "final_gradient" in summary
+    assert len(tracker.get_history()) == 3
+    # Sin la fuente permanente el mismo tracker sí estima la difusividad.
+    config["initial_conditions"].pop("maintain_hot_temperature")
+    normal = MetricsTracker.from_config(config, mask)
+    assert normal.maintain_hot_temperature is False
+    assert normal.effective_diffusivity_applicable is True
+    for time_value, field in enumerate(fields):
+        normal.update(field, float(time_value))
+    assert normal.get_summary()["effective_diffusivity"] is not None

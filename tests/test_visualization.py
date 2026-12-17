@@ -287,7 +287,7 @@ def test_obstacle_distributions_render_with_independent_representation(
 # ---------------------------------------------------------------------------
 
 
-def test_opacity_and_obstacle_visibility_controls(make_viewer, gui_env):
+def test_opacity_and_obstacle_visibility_controls(make_viewer, gui_env, viz):
     viewer = make_viewer()
     shape = (4, 5, 6)
     temperature = _unique_temperature(shape)
@@ -298,7 +298,9 @@ def test_opacity_and_obstacle_visibility_controls(make_viewer, gui_env):
     viewer.set_opacity(0.35)
     assert viewer.opacity == pytest.approx(0.35)
     assert viewer.field_actor.GetProperty().GetOpacity() == pytest.approx(0.35)
-    assert viewer.obstacle_actor.GetProperty().GetOpacity() == pytest.approx(1.0)
+    assert viewer.obstacle_actor.GetProperty().GetOpacity() == pytest.approx(
+        viz.DEFAULT_OBSTACLE_OPACITY
+    )
 
     viewer.set_obstacles_visible(False)
     assert viewer.obstacles_visible is False
@@ -496,7 +498,14 @@ def test_update_temperature_preserves_scale_geometry_and_camera(
     rendered = viewer.field_actor.mapper.GetInput()
     rendered_values = np.asarray(rendered.GetCellData().GetScalars())
     expected = _free_values_fortran(temperature + 150.0, mask)
-    np.testing.assert_allclose(rendered_values, expected)
+    if rendered is viewer.volume_mesh:
+        # La malla de volumen replica la temperatura en las 6 caras de cada celda.
+        np.testing.assert_allclose(rendered_values, np.repeat(expected, 6))
+    else:
+        np.testing.assert_allclose(rendered_values, expected)
+    np.testing.assert_allclose(
+        np.asarray(viewer.field_mesh.cell_data["temperature"]), expected
+    )
     # Las entradas originales no se mutan.
     np.testing.assert_array_equal(new_temperature, input_before)
     new_temperature[~mask] = -5.0
@@ -625,7 +634,13 @@ def test_repeated_initialization_and_clear_do_not_accumulate_actors(
         assert "obstacle_slice_cells" not in actors
         assert sum("CubeAxes" in str(name) for name in actors) <= 1
         assert len(actors) <= 5
-        assert viewer.field_actor.mapper.GetInput() is viewer.field_mesh
+        expected_mesh = (
+            viewer.volume_mesh
+            if viewer.display_mode in ("transparent", "thermal")
+            and viewer.volume_mesh is not None
+            else viewer.field_mesh
+        )
+        assert viewer.field_actor.mapper.GetInput() is expected_mesh
         assert viewer.field_actor.mapper.scalar_range == pytest.approx(
             viewer.temperature_range
         )
@@ -832,3 +847,284 @@ def test_terminal_imports_do_not_load_graphics_libraries(root):
         check=False,
     )
     assert completed.returncode == 0, completed.stderr
+
+def test_thermal_opacity_modes_volume_cells_and_obstacle_independence(
+    make_viewer, gui_env
+):
+    viz = pytest.importorskip("gui.visualization")
+    viewer = make_viewer()
+    shape = (6, 7, 8)
+    values = np.linspace(20.0, 80.0, int(np.prod(shape))).reshape(shape)
+    mask = _asymmetric_mask(shape)
+    viewer.initialize_field(values, mask, 0.1)
+    gui_env.processEvents()
+
+    assert viewer.display_mode == "thermal"
+    assert viewer.volume_mesh is not None
+    free_count = int((~mask).sum())
+    assert viewer.volume_mesh.n_cells == free_count * 6
+    assert viewer.field_actor.mapper.GetInput() is viewer.volume_mesh
+    volume_values = np.asarray(viewer.volume_mesh.cell_data["temperature"])
+    assert volume_values.shape[0] == free_count * 6
+    np.testing.assert_allclose(
+        np.sort(np.unique(volume_values)),
+        np.sort(np.unique(values[~mask])),
+    )
+    assert viewer.field_actor.prop.show_edges is False
+
+    ambient = float(values[~mask].min())
+    hot = float(values[~mask].max())
+    midpoint = 0.5 * (ambient + hot)
+    opacities = viewer.thermal_opacity_for_temperature(
+        np.array([ambient, midpoint, hot])
+    )
+    assert opacities[0] <= viz.THERMAL_OPACITY_FLOOR + 1e-9
+    assert opacities[0] < opacities[1] < opacities[2]
+    assert opacities[2] == pytest.approx(1.0)
+    alpha = viewer.field_actor.mapper.lookup_table.values[:, -1]
+    assert int(alpha.min()) < 32
+    assert int(alpha.max()) > 240
+
+    viewer.set_thermal_sensitivity(2.0)
+    boosted = viewer.thermal_opacity_for_temperature(
+        np.array([ambient, midpoint, hot])
+    )
+    assert boosted[1] > opacities[1]
+    with pytest.raises(ValueError):
+        viewer.set_thermal_sensitivity(0.0)
+    with pytest.raises(ValueError):
+        viewer.set_thermal_sensitivity(-1.0)
+
+    # Adaptativo: usa el contraste actual sin cambiar la escala absoluta.
+    viewer.set_thermal_behavior("adaptive")
+    narrow = 25.0 + 20.0 * np.linspace(0.0, 1.0, values.size).reshape(shape)
+    narrow[mask] = -999.0
+    # El suavizado temporal evita saltos bruscos; con reinicio explícito se
+    # toma de inmediato la nueva referencia (como al reiniciar la sesión).
+    viewer.update_temperature(narrow, reset_thermal_smoothing=True)
+    gui_env.processEvents()
+    current_min = float(narrow[~mask].min())
+    current_max = float(narrow[~mask].max())
+    adaptive_ops = viewer.thermal_opacity_for_temperature(
+        np.array([current_min, current_max])
+    )
+    assert adaptive_ops[0] == pytest.approx(viz.THERMAL_OPACITY_FLOOR)
+    assert adaptive_ops[1] == pytest.approx(1.0)
+    viewer.set_thermal_behavior("absolute")
+    absolute_high = viewer.thermal_opacity_for_temperature(
+        np.array([current_max])
+    )[0]
+    assert absolute_high < 0.8
+    assert viewer.temperature_range == pytest.approx((ambient, hot))
+    assert viewer.field_actor.mapper.scalar_range == pytest.approx((ambient, hot))
+
+    # Campo casi uniforme: el modo adaptativo no inventa regiones calientes.
+    viewer.set_thermal_behavior("adaptive")
+    uniform = 30.0 + 1e-8 * np.arange(values.size).reshape(shape)
+    uniform[mask] = -999.0
+    viewer.update_temperature(uniform)
+    gui_env.processEvents()
+    uniform_ops = viewer.thermal_opacity_for_temperature(
+        np.array([30.0, 30.0 + 1e-8, 80.0])
+    )
+    assert np.allclose(uniform_ops, viz.THERMAL_OPACITY_FLOOR)
+    assert float(np.ptp(uniform_ops)) == pytest.approx(0.0)
+
+    # Modos y obstáculos no alteran cámara, escala ni campo.
+    camera_before = _camera_state(viewer.plotter.camera)
+    viewer.set_display_mode("solid")
+    assert viewer.field_actor.mapper.GetInput() is viewer.field_mesh
+    assert viewer.field_actor.prop.show_edges is viewer.edges_enabled
+    assert viewer.field_actor.GetProperty().GetOpacity() == pytest.approx(1.0)
+    assert np.all(
+        viewer.field_actor.mapper.lookup_table.values[:, -1] == 255
+    )
+    viewer.set_obstacle_opacity(0.35)
+    assert viewer.obstacle_actor.GetProperty().GetOpacity() == pytest.approx(0.35)
+    assert viewer.field_actor.GetProperty().GetOpacity() == pytest.approx(1.0)
+    assert viewer.opacity == pytest.approx(1.0)
+    viewer.set_display_mode("transparent")
+    viewer.set_opacity(0.5)
+    assert viewer.field_actor.mapper.GetInput() is viewer.volume_mesh
+    assert viewer.field_actor.GetProperty().GetOpacity() == pytest.approx(0.5)
+    assert viewer.obstacle_actor.GetProperty().GetOpacity() == pytest.approx(0.35)
+    viewer.set_thermal_behavior("absolute")
+    viewer.set_display_mode("thermal")
+    assert viewer.field_actor.mapper.GetInput() is viewer.volume_mesh
+    assert viewer.field_actor.GetProperty().GetOpacity() == pytest.approx(1.0)
+    assert viewer.obstacle_actor.GetProperty().GetOpacity() == pytest.approx(0.35)
+    final_alpha = viewer.field_actor.mapper.lookup_table.values[:, -1]
+    assert int(final_alpha.min()) < int(final_alpha.max())
+    np.testing.assert_allclose(
+        _camera_state(viewer.plotter.camera), camera_before
+    )
+    np.testing.assert_allclose(
+        viewer.current_temperature[~mask], uniform[~mask]
+    )
+
+    with pytest.raises(ValueError):
+        viewer.set_display_mode("invalido")
+    with pytest.raises(ValueError):
+        viewer.set_thermal_behavior("invalido")
+    with pytest.raises(ValueError):
+        viewer.set_obstacle_opacity(1.5)
+    with pytest.raises(ValueError):
+        viewer.set_obstacle_opacity(True)
+
+def test_volume_cell_limit_falls_back_to_surface(make_viewer, gui_env, monkeypatch):
+    viz = pytest.importorskip("gui.visualization")
+    viewer = make_viewer()
+    monkeypatch.setattr(viz, "VOLUME_CELL_LIMIT", 5)
+    temperature = _unique_temperature((5, 5, 5))
+    mask = np.zeros((5, 5, 5), dtype=bool)
+    viewer.initialize_field(temperature, mask, 0.1)
+    gui_env.processEvents()
+    assert viewer.volume_mesh is None
+    assert viewer.display_mode == "thermal"
+    assert viewer.field_actor.mapper.GetInput() is viewer.field_mesh
+    viewer.set_display_mode("transparent")
+    assert viewer.field_actor.mapper.GetInput() is viewer.field_mesh
+    assert viewer.field_actor.GetProperty().GetOpacity() == pytest.approx(1.0)
+    viewer.set_opacity(0.4)
+    assert viewer.field_actor.GetProperty().GetOpacity() == pytest.approx(0.4)
+
+def test_v092_mm_axes_precision_grid_toggle_and_rectangular_domain(
+    make_viewer, gui_env
+):
+    viewer = make_viewer()
+    shape = (5, 10, 4)
+    temperature = _unique_temperature(shape)
+    mask = np.zeros(shape, dtype=bool)
+    viewer.initialize_field(temperature, mask, 0.001)
+    gui_env.processEvents()
+
+    assert viewer.dx == pytest.approx(0.001)  # unidades internas sin cambios
+    assert viewer.display_unit_label == "mm"
+    assert viewer.display_unit_scale == pytest.approx(1000.0)
+    assert viewer.display_bounds == pytest.approx((0.0, 5.0, 0.0, 10.0, 0.0, 4.0))
+    assert tuple(viewer.field_actor.GetScale()) == pytest.approx(
+        (1000.0, 1000.0, 1000.0)
+    )
+    actor = viewer.bounds_axes_actor
+    assert actor is not None
+    assert actor.GetXTitle() == "x (mm)"
+    assert actor.GetYTitle() == "y (mm)"
+    assert actor.GetZTitle() == "z (mm)"
+    assert viewer.axis_label_format == "%.0f"
+    assert actor.GetXTitle() == "x (mm)"
+
+    assert viewer.grid_visible is True
+    assert actor.GetDrawXGridlines() is True
+    assert actor.GetDrawYGridlines() is True
+    assert actor.GetDrawZGridlines() is True
+    viewer.set_grid_visible(False)
+    gui_env.processEvents()
+    assert viewer.grid_visible is False
+    assert actor.GetDrawXGridlines() is False
+    assert actor.GetDrawYGridlines() is False
+    assert actor.GetDrawZGridlines() is False
+    # Los ejes/etiquetas permanecen visibles aunque se oculte la cuadrícula.
+    assert actor.GetVisibility() == 1
+    viewer.set_grid_visible(True)
+    gui_env.processEvents()
+    assert actor.GetDrawXGridlines() is True
+
+    # Dominio pequeño: la precisión del formato se adapta a las marcas.
+    small = make_viewer()
+    small.initialize_field(
+        _unique_temperature((5, 5, 5)), np.zeros((5, 5, 5), dtype=bool), 0.0001
+    )
+    gui_env.processEvents()
+    assert small.display_bounds == pytest.approx(
+        (0.0, 0.5, 0.0, 0.5, 0.0, 0.5)
+    )
+    assert small.axis_label_format == "%.1f"
+    assert small.bounds_axes_actor.GetXTitle() == "x (mm)"
+
+    # La cámara usa el dominio en mm sin alterar los límites físicos de malla.
+    focal = viewer.plotter.camera.focal_point
+    assert focal == pytest.approx((2.5, 5.0, 2.0), abs=1e-4)
+
+
+def test_v092_palette_adaptive_smoothing_and_uniform_field(make_viewer, gui_env):
+    viz = pytest.importorskip("gui.visualization")
+    viewer = make_viewer()
+    shape = (6, 7, 8)
+    values = np.linspace(20.0, 80.0, int(np.prod(shape))).reshape(shape)
+    mask = _asymmetric_mask(shape)
+    viewer.initialize_field(values, mask, 0.1)
+    gui_env.processEvents()
+
+    assert viewer.display_mode == "thermal"
+    assert viewer.thermal_behavior == "adaptive"
+    assert viz.FIELD_CMAP_NAME == "blue-cyan-yellow-red"
+    lut = viewer.field_actor.mapper.lookup_table
+    assert lut.values[0, :3].tolist() == [37, 99, 235]  # #2563EB
+    assert lut.values[-1, :3].tolist() == [220, 38, 38]  # #DC2626
+    assert viewer.scalar_bar_actor.GetLookupTable().GetRange() == pytest.approx(
+        viewer.temperature_range
+    )
+
+    initial_contrast = viewer.adaptive_reference_contrast
+    assert initial_contrast == pytest.approx(60.0)
+    ambient = float(values[~mask].min())
+    hot = float(values[~mask].max())
+    midpoint = 0.5 * (ambient + hot)
+    camera_before = _camera_state(viewer.plotter.camera)
+
+    # Cambio pequeño de contraste: se suaviza entre actualizaciones.
+    blended = 50.0 + 0.90 * (values - 50.0)
+    blended[mask] = -999.0
+    raw_new_min = float(blended[~mask].min())
+    raw_new_max = float(blended[~mask].max())
+    raw_new_contrast = raw_new_max - raw_new_min
+    viewer.update_temperature(blended)
+    gui_env.processEvents()
+    smoothed = viewer.adaptive_reference_contrast
+    assert smoothed is not None
+    assert raw_new_contrast < smoothed < 60.0
+    assert smoothed == pytest.approx(58.5, abs=1e-6)
+    np.testing.assert_allclose(
+        _camera_state(viewer.plotter.camera), camera_before
+    )
+    assert viewer.temperature_range == pytest.approx((ambient, hot))
+
+    # Un reset explícito (reinicio de sesión) toma la referencia actual.
+    viewer.update_temperature(blended, reset_thermal_smoothing=True)
+    gui_env.processEvents()
+    assert viewer.adaptive_reference_contrast == pytest.approx(
+        raw_new_contrast
+    )
+    adaptive_ops = viewer.thermal_opacity_for_temperature(
+        np.array([raw_new_min, raw_new_max])
+    )
+    assert adaptive_ops[0] == pytest.approx(viz.THERMAL_OPACITY_FLOOR)
+    assert adaptive_ops[1] == pytest.approx(1.0)
+
+    # Cerca del equilibrio (ruido numérico): opacidad uniforme baja.
+    uniform = 30.0 + 1e-8 * np.arange(values.size).reshape(shape)
+    uniform[mask] = -999.0
+    viewer.update_temperature(uniform, reset_thermal_smoothing=True)
+    gui_env.processEvents()
+    uniform_ops = viewer.thermal_opacity_for_temperature(
+        np.array([30.0, 30.0 + 1e-8, 80.0])
+    )
+    assert np.allclose(uniform_ops, viz.THERMAL_OPACITY_FLOOR)
+    assert float(np.ptp(uniform_ops)) == pytest.approx(0.0)
+
+    # El modo absoluto conserva la referencia inicial y la escala fija.
+    viewer.set_thermal_behavior("absolute")
+    absolute_ops = viewer.thermal_opacity_for_temperature(
+        np.array([ambient, midpoint, hot])
+    )
+    assert absolute_ops[0] == pytest.approx(viz.THERMAL_OPACITY_FLOOR)
+    assert absolute_ops[0] < absolute_ops[1] < absolute_ops[2]
+    viewer.set_thermal_sensitivity(2.0)
+    boosted = viewer.thermal_opacity_for_temperature(
+        np.array([ambient, midpoint, hot])
+    )
+    assert boosted[1] > absolute_ops[1]
+    assert viewer.temperature_range == pytest.approx((ambient, hot))
+    np.testing.assert_allclose(
+        _camera_state(viewer.plotter.camera), camera_before
+    )

@@ -337,3 +337,51 @@ def test_expand_custom_plan_preserves_base_parameters_and_detects_duplicates(con
 
     with pytest.raises(TypeError):
         expand_experiment_plan(["no", "es", "plan"])  # type: ignore[arg-type]
+
+def test_hot_region_cells_and_maintain_helpers_preserve_legacy_configs():
+    from experimentation import (
+        set_hot_region_cells,
+        set_maintain_hot_temperature,
+    )
+
+    base = copy.deepcopy(get_default_config("baseline"))
+    before = copy.deepcopy(base)
+    updated = set_hot_region_cells(base, 3, 5, 7)
+    assert base == before  # pureza
+    assert updated["initial_conditions"]["hot_region_size"] == pytest.approx(
+        [0.003, 0.005, 0.007]
+    )
+    assert "maintain_hot_temperature" not in updated["initial_conditions"]
+    kept = set_maintain_hot_temperature(updated, True)
+    assert kept["initial_conditions"]["maintain_hot_temperature"] is True
+    assert validate_config(kept)["valid"] is True
+    off = set_maintain_hot_temperature(kept, False)
+    assert off["initial_conditions"]["maintain_hot_temperature"] is False
+
+    for bad in [(0, 5, 5), (3, 0, 5), (-1, 5, 5), (3.5, 5, 5), (30, 5, 5)]:
+        with pytest.raises(ValueError):
+            set_hot_region_cells(base, *bad)
+    with pytest.raises(ValueError):
+        set_maintain_hot_temperature(base, 1)  # type: ignore[arg-type]
+
+
+def test_official_plan_configs_remain_legacy_compatible():
+    plan = json.loads(
+        (Path(__file__).resolve().parents[1] / "configs" / "experiment_plan.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    configs = expand_experiment_plan(plan)
+    assert len(configs) == 45
+    assert all(
+        "maintain_hot_temperature"
+        not in config["initial_conditions"]
+        for config in configs
+    )
+    assert all(
+        config["initial_conditions"]["hot_region_size"]
+        == [0.005, 0.005, 0.005]
+        for config in configs
+    )
+    # Las 45 configuraciones oficiales siguen siendo válidas sin el nuevo campo.
+    assert all(validate_config(config)["valid"] for config in configs)

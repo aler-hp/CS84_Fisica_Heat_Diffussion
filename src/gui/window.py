@@ -1,13 +1,15 @@
-"""Ventana principal de la GUI interactiva de I4 (V0.6, PySide6 + PyVistaQt).
+"""Ventana principal de la GUI interactiva de I4 (V0.6–V0.9.1, PySide6 + PyVistaQt).
 
 Estructura en tres regiones redimensionables mediante ``QSplitter``:
-- panel izquierdo: controles de configuracion;
-- panel central: visor tridimensional PyVista/PyVistaQt con controles de
-  camara, opacidad, obstaculos y cortes XY/XZ/YZ;
-- panel inferior: estado de la sesion, validaciones y mensajes.
+- panel izquierdo: configuración de la simulación;
+- panel central: visor tridimensional PyVista/PyVistaQt y barra de reproducción;
+- panel derecho: métricas y gráficas temporales.
 
-La ventana solo orquesta widgets y eventos: toda la configuracion, validacion
-y preparacion de la sesion se delega en :class:`gui.controller.GuiController`.
+Una barra de estado compacta muestra estado, validación y procedencia de
+dependencias; el registro de mensajes se expande bajo demanda y los errores
+críticos permanecen visibles en una alerta. La ventana solo orquesta widgets y
+eventos: toda la configuración, validación y preparación se delega en
+:class:`gui.controller.GuiController`.
 """
 
 from __future__ import annotations
@@ -17,18 +19,18 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from PySide6.QtCore import Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QPlainTextEdit,
     QScrollArea,
     QSplitter,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -42,7 +44,9 @@ from .controller import (
     GuiController,
 )
 from .controls import ConfigurationPanel, SimulationControlPanel
+from .icons import svg_icon
 from .metrics_panel import MetricsPanel
+from .theme import PALETTE, build_stylesheet
 
 
 def _format_number(value: Any, *, decimals: int | None = None) -> str:
@@ -92,6 +96,7 @@ class MainWindow(QMainWindow):
         graph_interval_s: float = 0.25,
         compute_time_budget_s: float = 0.020,
         async_cell_threshold: int = 250_000,
+        auto_prepare: bool = False,
     ) -> None:
         super().__init__(parent)
         if controller is not None and dependencies is not None:
@@ -142,12 +147,25 @@ class MainWindow(QMainWindow):
                 "opcionales con: python -m pip install -e \".[gui]\"",
                 level="warning",
             )
+        if auto_prepare:
+            self.prepare_simulation()
 
     # ------------------------------------------------------------------- UI
     def _build_ui(self, *, graph_interval_s: float = 0.25) -> None:
         central = QWidget(self)
         root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(8, 8, 8, 8)
+        root_layout.setContentsMargins(8, 6, 8, 4)
+        root_layout.setSpacing(5)
+
+        # Alerta persistente para errores críticos (fuera del registro).
+        self.alert_banner = QLabel("", central)
+        self.alert_banner.setObjectName("alertBanner")
+        self.alert_banner.setWordWrap(True)
+        self.alert_banner.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.alert_banner.setVisible(False)
+        root_layout.addWidget(self.alert_banner)
 
         self.vertical_splitter = QSplitter(Qt.Orientation.Vertical, central)
         self.vertical_splitter.setChildrenCollapsible(False)
@@ -155,38 +173,41 @@ class MainWindow(QMainWindow):
             Qt.Orientation.Horizontal, self.vertical_splitter
         )
         self.horizontal_splitter.setChildrenCollapsible(False)
+        self.horizontal_splitter.setHandleWidth(3)
 
-        # Panel izquierdo: configuracion y controles de ejecucion separados.
+        # ------------------------------------ panel izquierdo: configuración
         self.config_panel = ConfigurationPanel()
-        self.simulation_panel = SimulationControlPanel()
-        left_container = QWidget(self.horizontal_splitter)
-        left_layout = QVBoxLayout(left_container)
+        left_frame = QFrame(self.horizontal_splitter)
+        left_frame.setObjectName("leftPanel")
+        left_layout = QVBoxLayout(left_frame)
         left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.setSpacing(6)
         left_layout.addWidget(self.config_panel)
-        left_layout.addWidget(self.simulation_panel)
-        left_layout.addStretch(1)
         left_scroll = QScrollArea(self.horizontal_splitter)
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        left_scroll.setWidget(left_container)
+        left_scroll.setWidget(left_frame)
+        left_scroll.setMinimumWidth(205)
         self.config_scroll = left_scroll
         self.horizontal_splitter.addWidget(left_scroll)
 
-        # Panel central: visor tridimensional PyVista/PyVistaQt.
+        # ------------------------------ panel central: visor y reproducción
+        self.center_frame = QFrame(self.horizontal_splitter)
+        self.center_frame.setObjectName("centerPanel")
+        center_layout = QVBoxLayout(self.center_frame)
+        center_layout.setContentsMargins(7, 7, 7, 7)
+        center_layout.setSpacing(6)
         self.visualization_panel = None
         self.visualization_fallback: QFrame | None = None
         self._visualization_error = ""
+        center_widget: QWidget
         try:
             from .visualization import VisualizationPanel
 
-            self.visualization_panel = VisualizationPanel(
-                self.horizontal_splitter
-            )
-            central_widget: QWidget = self.visualization_panel
+            self.visualization_panel = VisualizationPanel(self.center_frame)
+            center_widget = self.visualization_panel
         except ImportError as exc:
             self._visualization_error = str(exc)
-            self.visualization_fallback = QFrame(self.horizontal_splitter)
+            self.visualization_fallback = QFrame(self.center_frame)
             self.visualization_fallback.setObjectName("visualizationFallback")
             self.visualization_fallback.setFrameShape(QFrame.Shape.StyledPanel)
             fallback_layout = QVBoxLayout(self.visualization_fallback)
@@ -198,105 +219,112 @@ class MainWindow(QMainWindow):
             )
             fallback_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             fallback_label.setWordWrap(True)
-            fallback_label.setStyleSheet("color: gray;")
+            fallback_label.setObjectName("mutedLabel")
             fallback_layout.addWidget(fallback_label, 1)
-            central_widget = self.visualization_fallback
-        self.horizontal_splitter.addWidget(central_widget)
+            center_widget = self.visualization_fallback
+        center_layout.addWidget(center_widget, 1)
 
-        # Panel derecho: metricas compactas y graficas temporales de I3.
+        self.playback_panel = SimulationControlPanel(self.center_frame)
+        self.simulation_panel = self.playback_panel
+        center_layout.addWidget(self.playback_panel)
+        self.horizontal_splitter.addWidget(self.center_frame)
+
+        # --------------------------------- panel derecho: métricas (I3)
         self.metrics_panel = MetricsPanel(
-            self.horizontal_splitter, graph_interval_s=graph_interval_s
+            self.horizontal_splitter,
+            graph_interval_s=graph_interval_s,
+            playback=self.playback_panel,
         )
         self.metrics_scroll = QScrollArea(self.horizontal_splitter)
         self.metrics_scroll.setWidgetResizable(True)
         self.metrics_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.metrics_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         self.metrics_scroll.setWidget(self.metrics_panel)
+        self.metrics_scroll.setMinimumWidth(215)
         self.horizontal_splitter.addWidget(self.metrics_scroll)
-        self.horizontal_splitter.setStretchFactor(0, 0)
-        self.horizontal_splitter.setStretchFactor(1, 1)
-        self.horizontal_splitter.setStretchFactor(2, 0)
-        self.horizontal_splitter.setSizes([340, 620, 330])
+        self.horizontal_splitter.setStretchFactor(0, 19)
+        self.horizontal_splitter.setStretchFactor(1, 60)
+        self.horizontal_splitter.setStretchFactor(2, 21)
+        self.horizontal_splitter.setSizes([240, 760, 265])
         self.vertical_splitter.addWidget(self.horizontal_splitter)
 
-        # Panel inferior: estado, validaciones y mensajes.
-        self.bottom_panel = QGroupBox(
-            "Estado, validaciones y mensajes", self.vertical_splitter
+        # ------------------------- registro de mensajes colapsable (oculto)
+        self.log_panel = QFrame(self.vertical_splitter)
+        self.log_panel.setObjectName("logPanel")
+        log_layout = QVBoxLayout(self.log_panel)
+        log_layout.setContentsMargins(8, 5, 8, 6)
+        log_layout.setSpacing(4)
+        log_header = QHBoxLayout()
+        log_title = QLabel("REGISTRO DE MENSAJES", self.log_panel)
+        log_title.setStyleSheet(
+            f"color: {PALETTE['text_muted']}; font-size: 10px; font-weight: 700;"
+            " letter-spacing: 0.8px;"
         )
-        bottom_layout = QVBoxLayout(self.bottom_panel)
+        log_header.addWidget(log_title)
+        log_header.addStretch(1)
+        self.log_close_button = QToolButton(self.log_panel)
+        self.log_close_button.setIcon(svg_icon("close", size=13))
+        self.log_close_button.setIconSize(QSize(13, 13))
+        self.log_close_button.setFixedSize(24, 24)
+        self.log_close_button.setToolTip("Ocultar el registro de mensajes")
+        self.log_close_button.clicked.connect(lambda: self.set_log_visible(False))
+        log_header.addWidget(self.log_close_button)
+        log_layout.addLayout(log_header)
 
-        status_row = QHBoxLayout()
-        self.status_label = QLabel("Estado: Sin preparar", self.bottom_panel)
-        self.status_label.setStyleSheet("font-weight: 600;")
-        self.status_label.setWordWrap(True)
-        self.validation_label = QLabel(
-            "Validación: sin validar", self.bottom_panel
-        )
-        self.validation_label.setWordWrap(True)
-        self.validation_label.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        )
-        status_row.addWidget(self.status_label, 1)
-        status_row.addWidget(self.validation_label, 1)
-        bottom_layout.addLayout(status_row)
-
-        self.dependencies_label = QLabel(self.bottom_panel)
-        self.dependencies_label.setWordWrap(True)
-        bottom_layout.addWidget(self.dependencies_label)
-
-        self.messages_view = QPlainTextEdit(self.bottom_panel)
+        self.messages_view = QPlainTextEdit(self.log_panel)
         self.messages_view.setReadOnly(True)
         self.messages_view.setMaximumBlockCount(2000)
-        bottom_layout.addWidget(self.messages_view, 1)
-        self.vertical_splitter.addWidget(self.bottom_panel)
-        self.vertical_splitter.setStretchFactor(0, 3)
-        self.vertical_splitter.setStretchFactor(1, 1)
-        self.vertical_splitter.setSizes([560, 180])
+        self.messages_view.setMinimumHeight(90)
+        log_layout.addWidget(self.messages_view, 1)
+        self.log_panel.setVisible(False)
+        self.bottom_panel = self.log_panel  # alias de compatibilidad
+        self.vertical_splitter.addWidget(self.log_panel)
+        self.vertical_splitter.setStretchFactor(0, 1)
+        self.vertical_splitter.setStretchFactor(1, 0)
+        self.vertical_splitter.setSizes([700, 160])
 
         root_layout.addWidget(self.vertical_splitter, 1)
         self.setCentralWidget(central)
-        self.statusBar().showMessage("Listo")
+
+        # --------------------------------------- barra de estado compacta
+        status = self.statusBar()
+        status.setSizeGripEnabled(True)
+        self.status_label = QLabel("Estado: Sin preparar", status)
+        self.status_label.setObjectName("statusPill")
+        self.validation_label = QLabel("Validación: sin validar", status)
+        self.validation_label.setObjectName("mutedLabel")
+        self.dependencies_label = QLabel("", status)
+        self.dependencies_label.setObjectName("mutedLabel")
+        self.log_toggle_button = QToolButton(status)
+        self.log_toggle_button.setIcon(svg_icon("log", size=14))
+        self.log_toggle_button.setIconSize(QSize(14, 14))
+        self.log_toggle_button.setText("Registro")
+        self.log_toggle_button.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        self.log_toggle_button.setCheckable(True)
+        self.log_toggle_button.setChecked(False)
+        self.log_toggle_button.setToolTip(
+            "Mostrar u ocultar el registro de mensajes (Ctrl+L)"
+        )
+        self.log_toggle_button.toggled.connect(self.set_log_visible)
+        status.addWidget(self.status_label)
+        status.addWidget(self.validation_label)
+        status.addPermanentWidget(self.dependencies_label)
+        status.addPermanentWidget(self.log_toggle_button)
+        self.last_status_message = "Listo"
+        status.setToolTip("Listo")
+
+    def _status_feedback(self, message: str) -> None:
+        """Registra retroalimentación breve sin ocultar los indicadores fijos."""
+        self.last_status_message = str(message)
+        self.statusBar().setToolTip(str(message))
+        self.status_label.setToolTip(str(message))
 
     def _apply_style(self) -> None:
-        self.setStyleSheet(
-            """
-            QGroupBox {
-                border: 1px solid #d5dae2;
-                border-radius: 6px;
-                margin-top: 10px;
-                padding-top: 6px;
-                font-weight: 600;
-            }
-            QGroupBox::title {
-                subcontrol-origin: margin;
-                left: 10px;
-                padding: 0 4px;
-                color: #334155;
-            }
-            QPushButton {
-                padding: 5px 9px;
-            }
-            QToolButton {
-                padding: 3px;
-            }
-            QPlainTextEdit {
-                background: #fbfcfe;
-                border: 1px solid #d5dae2;
-                border-radius: 4px;
-            }
-            QProgressBar {
-                border: 1px solid #cbd5e1;
-                border-radius: 3px;
-                background: #f1f5f9;
-            }
-            QProgressBar::chunk {
-                background-color: #3b82f6;
-                border-radius: 2px;
-            }
-            QLabel {
-                color: #1f2937;
-            }
-            """
-        )
+        self.setStyleSheet(build_stylesheet())
 
     def _build_menu(self) -> None:
         file_menu = self.menuBar().addMenu("&Archivo")
@@ -342,6 +370,22 @@ class MainWindow(QMainWindow):
         simulation_menu.addAction(self.action_discard)
 
         view_menu = self.menuBar().addMenu("&Ver")
+        self.action_toggle_config = QAction(
+            "Mostrar panel de configuración", self
+        )
+        self.action_toggle_config.setCheckable(True)
+        self.action_toggle_config.setChecked(True)
+        self.action_toggle_config.setShortcut(QKeySequence("Ctrl+B"))
+        self.action_toggle_config.toggled.connect(self.set_config_visible)
+        view_menu.addAction(self.action_toggle_config)
+
+        self.action_toggle_grid = QAction("Mostrar cuadrícula", self)
+        self.action_toggle_grid.setCheckable(True)
+        self.action_toggle_grid.setChecked(True)
+        self.action_toggle_grid.setShortcut(QKeySequence("Ctrl+G"))
+        self.action_toggle_grid.toggled.connect(self.set_grid_visible)
+        view_menu.addAction(self.action_toggle_grid)
+
         self.action_toggle_metrics = QAction(
             "Mostrar panel de métricas", self
         )
@@ -351,6 +395,15 @@ class MainWindow(QMainWindow):
         self.action_toggle_metrics.toggled.connect(self.set_metrics_visible)
         view_menu.addAction(self.action_toggle_metrics)
 
+        self.action_toggle_log = QAction(
+            "Mostrar registro de mensajes", self
+        )
+        self.action_toggle_log.setCheckable(True)
+        self.action_toggle_log.setChecked(False)
+        self.action_toggle_log.setShortcut(QKeySequence("Ctrl+L"))
+        self.action_toggle_log.toggled.connect(self.set_log_visible)
+        view_menu.addAction(self.action_toggle_log)
+
     def _connect_panel(self) -> None:
         self.config_panel.distribution_changed.connect(
             self._on_distribution_changed
@@ -359,11 +412,15 @@ class MainWindow(QMainWindow):
         self.config_panel.seed_changed.connect(self._on_seed_changed)
         self.config_panel.max_time_changed.connect(self._on_max_time_changed)
         self.config_panel.grid_changed.connect(self._on_grid_changed)
+        self.config_panel.hot_region_changed.connect(self._on_hot_region_changed)
+        self.config_panel.maintain_hot_changed.connect(
+            self._on_maintain_hot_changed
+        )
         self.config_panel.validate_requested.connect(self.validate_configuration)
         self.config_panel.prepare_requested.connect(self.prepare_simulation)
-        self.simulation_panel.start_requested.connect(self.start_simulation)
-        self.simulation_panel.pause_requested.connect(self.pause_simulation)
-        self.simulation_panel.resume_requested.connect(self.resume_simulation)
+        self.simulation_panel.play_pause_requested.connect(
+            self._on_play_pause_requested
+        )
         self.simulation_panel.step_requested.connect(self.step_simulation)
         self.simulation_panel.reset_requested.connect(self.reset_simulation)
         self.simulation_panel.export_requested.connect(self.export_results_dialog)
@@ -372,6 +429,21 @@ class MainWindow(QMainWindow):
             self.visualization_panel.controls.metrics_visibility_changed.connect(
                 self.set_metrics_visible
             )
+            self.visualization_panel.controls.config_visibility_changed.connect(
+                self.set_config_visible
+            )
+            self.visualization_panel.controls.grid_visibility_changed.connect(
+                self._sync_grid_action
+            )
+
+    def _on_play_pause_requested(self) -> None:
+        state = self.controller.state
+        if state == STATE_PREPARED:
+            self.start_simulation()
+        elif state == STATE_RUNNING:
+            self.pause_simulation()
+        elif state == STATE_PAUSED:
+            self.resume_simulation()
 
     def set_metrics_visible(self, visible: bool) -> None:
         """Colapsa o muestra el panel de métricas para ampliar el visor."""
@@ -386,6 +458,64 @@ class MainWindow(QMainWindow):
     @property
     def metrics_visible(self) -> bool:
         return not self.metrics_scroll.isHidden()
+
+    def set_config_visible(self, visible: bool) -> None:
+        """Oculta o restaura el panel izquierdo para ampliar el visor."""
+        visible = bool(visible)
+        self.config_scroll.setVisible(visible)
+        action = getattr(self, "action_toggle_config", None)
+        if action is not None:
+            action.blockSignals(True)
+            action.setChecked(visible)
+            action.blockSignals(False)
+        if self.visualization_panel is not None:
+            self.visualization_panel.controls.set_config_visible(visible)
+
+    @property
+    def config_visible(self) -> bool:
+        return not self.config_scroll.isHidden()
+
+    def _sync_grid_action(self, visible: bool) -> None:
+        action = getattr(self, "action_toggle_grid", None)
+        if action is not None:
+            action.blockSignals(True)
+            action.setChecked(bool(visible))
+            action.blockSignals(False)
+
+    def set_grid_visible(self, visible: bool) -> None:
+        """Muestra u oculta la cuadrícula sin retirar el indicador XYZ."""
+        visible = bool(visible)
+        self._sync_grid_action(visible)
+        if self.visualization_panel is not None:
+            self.visualization_panel.set_grid_visible(visible)
+
+    @property
+    def grid_visible(self) -> bool:
+        return bool(self.action_toggle_grid.isChecked())
+
+    def set_log_visible(self, visible: bool) -> None:
+        """Expande o contrae el registro de mensajes bajo demanda."""
+        visible = bool(visible)
+        self.log_panel.setVisible(visible)
+        self.log_toggle_button.blockSignals(True)
+        self.log_toggle_button.setChecked(visible)
+        self.log_toggle_button.blockSignals(False)
+        self.action_toggle_log.blockSignals(True)
+        self.action_toggle_log.setChecked(visible)
+        self.action_toggle_log.blockSignals(False)
+        if visible:
+            total = max(300, self.vertical_splitter.height())
+            log_height = 150
+            self.vertical_splitter.setSizes(
+                [max(160, total - log_height), log_height]
+            )
+
+    @property
+    def log_visible(self) -> bool:
+        return not self.log_panel.isHidden()
+
+    def toggle_log(self) -> None:
+        self.set_log_visible(not self.log_visible)
 
     # ------------------------------------------------------------- eventos GUI
     def _run_setter(self, callback, *args) -> None:
@@ -409,6 +539,14 @@ class MainWindow(QMainWindow):
 
     def _on_grid_changed(self, nx: int, ny: int, nz: int) -> None:
         self._run_setter(self.controller.set_grid, nx, ny, nz)
+
+    def _on_hot_region_changed(self, nx: int, ny: int, nz: int) -> None:
+        self._run_setter(self.controller.set_hot_region_cells, nx, ny, nz)
+
+    def _on_maintain_hot_changed(self, enabled: bool) -> None:
+        self._run_setter(
+            self.controller.set_maintain_hot_temperature, bool(enabled)
+        )
 
     # -------------------------------------------------------- acciones archivo
     def open_config_dialog(self) -> None:
@@ -452,7 +590,7 @@ class MainWindow(QMainWindow):
                 f"No se pudo cargar la configuración desde {path}: {exc}",
                 level="error",
             )
-            self.statusBar().showMessage("Error al cargar la configuración")
+            self._status_feedback("Error al cargar la configuración")
             return False
 
     def save_config_file(self, path: str | Path) -> bool:
@@ -464,7 +602,7 @@ class MainWindow(QMainWindow):
                 f"No se pudo guardar la configuración en {path}: {exc}",
                 level="error",
             )
-            self.statusBar().showMessage("Error al guardar la configuración")
+            self._status_feedback("Error al guardar la configuración")
             return False
 
     def reset_defaults(self) -> None:
@@ -650,7 +788,7 @@ class MainWindow(QMainWindow):
             return
         if self._advance_thread is not None:
             self._pause_requested = True
-            self.statusBar().showMessage("Pausando tras el bloque en curso…")
+            self._status_feedback("Pausando tras el bloque en curso…")
             return
         try:
             self.controller.pause()
@@ -685,7 +823,7 @@ class MainWindow(QMainWindow):
         if self._advance_thread is not None:
             self._reset_requested = True
             self._pause_requested = False
-            self.statusBar().showMessage("Reiniciando tras el bloque en curso…")
+            self._status_feedback("Reiniciando tras el bloque en curso…")
             return
         try:
             self.controller.reset()
@@ -722,7 +860,7 @@ class MainWindow(QMainWindow):
             self.append_message(
                 f"No se pudieron exportar los resultados: {exc}", level="error"
             )
-            self.statusBar().showMessage("Error al exportar resultados")
+            self._status_feedback("Error al exportar resultados")
             return None
 
     def export_results_dialog(self) -> None:
@@ -752,9 +890,14 @@ class MainWindow(QMainWindow):
         dx = grid.get("dx")
         if temperature is None or mask is None or dx is None:
             return
+        ambient = self._configured_ambient_temperature()
         try:
             self.visualization_panel.initialize_field(
-                temperature, mask, dx, copy=False
+                temperature,
+                mask,
+                dx,
+                copy=False,
+                ambient_temperature=ambient,
             )
         except Exception as exc:  # noqa: BLE001 - se informa en la GUI
             self.append_message(
@@ -766,6 +909,16 @@ class MainWindow(QMainWindow):
             "Visualización 3D actualizada con el campo térmico inicial.",
             level="success",
         )
+
+    def _configured_ambient_temperature(self) -> float | None:
+        initial = self.controller.config.get("initial_conditions")
+        if not isinstance(initial, Mapping):
+            return None
+        raw = initial.get("ambient_temperature")
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            return None
+        value = float(raw)
+        return value if value == value and abs(value) != float("inf") else None
 
     def _mark_visualization_outdated(self) -> None:
         if self.visualization_panel is None:
@@ -797,42 +950,80 @@ class MainWindow(QMainWindow):
             return "Dependencias: componentes reales de I1, I2 e I3."
         return "Dependencias: componentes inyectados explícitamente."
 
+    def _dependency_summary(self, info: Mapping[str, Any]) -> str:
+        """Texto compacto para la barra de estado (la versión completa va al tooltip)."""
+        origins = info.get("origins", {})
+        origins = origins if isinstance(origins, Mapping) else {}
+        if info.get("uses_provisional", False):
+            provisional = ", ".join(
+                f"{role}={origin}"
+                for role, origin in origins.items()
+                if origin == "provisional"
+            )
+            return (
+                "Dependencias provisionales"
+                + (f" ({provisional})" if provisional else "")
+                + ": no son evidencia física"
+            )
+        if info.get("all_real", False):
+            return "Dependencias reales (I1/I2/I3)"
+        return "Dependencias inyectadas explícitamente"
+
     def _log_dependency_state(self) -> None:
         info = self.controller.dependency_summary()
-        text = self._dependency_text(info)
-        self.dependencies_label.setText(text)
+        full_text = self._dependency_text(info)
+        self.dependencies_label.setText(self._dependency_summary(info))
+        self.dependencies_label.setToolTip(full_text)
         if info.get("uses_provisional", False):
-            self.dependencies_label.setStyleSheet("color: #8a5a00;")
+            self.dependencies_label.setStyleSheet(
+                f"color: {PALETTE['warning']}; font-weight: 600;"
+            )
         else:
-            self.dependencies_label.setStyleSheet("")
+            self.dependencies_label.setStyleSheet(
+                f"color: {PALETTE['text_muted']};"
+            )
+
+    def _show_alert(self, text: str) -> None:
+        clean = " ".join(str(text).split())
+        if not clean:
+            return
+        self.alert_banner.setText(f"⚠ {clean}")
+        self.alert_banner.setToolTip(clean)
+        self.alert_banner.setVisible(True)
+
+    def _clear_alert(self) -> None:
+        self.alert_banner.clear()
+        self.alert_banner.setVisible(False)
 
     def _update_status(self, snapshot: Mapping[str, Any] | None = None) -> None:
         state_label = self.controller.state_label
         if snapshot is None:
             snapshot = self.controller.metrics_snapshot()
+        self.status_label.setText(f"Estado: {state_label}")
         if not snapshot.get("prepared", False):
-            self.status_label.setText(f"Estado: {state_label}")
+            self.status_label.setToolTip(f"Estado actual: {state_label}")
             return
         shape = "×".join(str(n) for n in (snapshot.get("grid_shape") or ()))
         obstacles = snapshot.get("obstacle_cells") or 0
         fraction = float(snapshot.get("obstacle_fraction") or 0.0) * 100.0
         time_value = snapshot.get("time")
-        progress = snapshot.get("progress")
         iteration = snapshot.get("iteration")
         max_iterations = snapshot.get("max_iterations")
         time_text = f"{float(time_value):.4g} s" if time_value is not None else "—"
-        progress_text = (
-            f"{float(progress) * 100.0:.1f} %" if progress is not None else "—"
-        )
         iteration_text = (
             f"{int(iteration)}/{int(max_iterations)}"
             if iteration is not None and max_iterations is not None
             else "—"
         )
-        self.status_label.setText(
-            f"Estado: {state_label} · t={time_text} · iter={iteration_text} · "
-            f"progreso={progress_text} · campo {shape} · "
-            f"obstáculos: {obstacles} ({fraction:.1f} %)"
+        source_text = (
+            " · fuente térmica permanente"
+            if snapshot.get("maintain_hot_temperature", False)
+            else ""
+        )
+        self.status_label.setToolTip(
+            f"{state_label} · t={time_text} · iter={iteration_text} · "
+            f"campo {shape} · obstáculos: {obstacles} ({fraction:.1f} %)"
+            f"{source_text}"
         )
 
     def append_message(self, text: str, *, level: str = "info") -> None:
@@ -842,6 +1033,8 @@ class MainWindow(QMainWindow):
             "success": "[OK] ",
         }.get(level, "")
         self.messages_view.appendPlainText(f"{prefix}{text}")
+        if level == "error":
+            self._show_alert(str(text))
 
     def _on_validated(self, result: Mapping[str, Any]) -> None:
         errors = result.get("errors", [])
@@ -851,6 +1044,7 @@ class MainWindow(QMainWindow):
         if not isinstance(warnings, (list, tuple)):
             warnings = [str(warnings)]
         if result.get("valid", False):
+            self._clear_alert()
             warning_suffix = (
                 f" ({len(warnings)} advertencia"
                 f"{'s' if len(warnings) != 1 else ''})"
@@ -902,12 +1096,18 @@ class MainWindow(QMainWindow):
             temperature_text = "T en celdas libres: —"
         dep_info = info.get("dependency_info")
         dep_text = self._dependency_text(dep_info)
+        source_text = (
+            " Fuente térmica permanente activa (conservación de energía y "
+            "difusividad efectiva no aplicables; fuera del diseño oficial)."
+            if info.get("maintain_hot_temperature", False)
+            else ""
+        )
         return (
             f"Sesión preparada: campo inicial {shape} ({total} celdas); "
             f"máscara de obstáculos: {obstacles} celdas bloqueadas "
             f"({fraction:.1f} %); {temperature_text}; "
             f"t={info.get('time', 0.0):.4g} s; iteración={info.get('iteration', 0)}. "
-            f"{dep_text}"
+            f"{dep_text}{source_text}"
         )
 
     def _on_controller_event(self, event: str, payload: dict[str, Any]) -> None:
@@ -920,14 +1120,14 @@ class MainWindow(QMainWindow):
             self.append_message(
                 f"Simulación iniciada a velocidad {speed:g}×."
             )
-            self.statusBar().showMessage("Simulación en ejecución")
+            self._status_feedback("Simulación en ejecución")
             return
         if event == "simulation_paused":
             self._stop_timers()
             self._pause_requested = False
             self._render_simulation(force=True)
             self.append_message("Simulación pausada.")
-            self.statusBar().showMessage("Simulación pausada")
+            self._status_feedback("Simulación pausada")
             return
         if event == "simulation_resumed":
             self._start_timers()
@@ -935,7 +1135,7 @@ class MainWindow(QMainWindow):
             self.append_message(
                 f"Simulación reanudada a velocidad {speed:g}×."
             )
-            self.statusBar().showMessage("Simulación en ejecución")
+            self._status_feedback("Simulación en ejecución")
             return
         if event == "simulation_advanced":
             # La frecuencia de render es independiente de la de calculo.
@@ -963,7 +1163,7 @@ class MainWindow(QMainWindow):
                 f"iteración {payload.get('iteration')}.",
                 level="success",
             )
-            self.statusBar().showMessage("Simulación finalizada")
+            self._status_feedback("Simulación finalizada")
             return
         if event == "simulation_error":
             self._stop_timers()
@@ -971,7 +1171,7 @@ class MainWindow(QMainWindow):
                 str(payload.get("error", "Error durante la simulación.")),
                 level="error",
             )
-            self.statusBar().showMessage("Error durante la simulación")
+            self._status_feedback("Error durante la simulación")
             return
         if event == "session_reset":
             self._stop_timers()
@@ -984,7 +1184,9 @@ class MainWindow(QMainWindow):
                 if temperature is not None:
                     try:
                         self.visualization_panel.update_temperature(
-                            temperature, copy=False
+                            temperature,
+                            copy=False,
+                            reset_thermal_smoothing=True,
                         )
                     except Exception as exc:  # noqa: BLE001
                         self.append_message(
@@ -998,23 +1200,24 @@ class MainWindow(QMainWindow):
                 "Simulación reiniciada: condiciones iniciales recuperadas.",
                 level="success",
             )
-            self.statusBar().showMessage("Simulación reiniciada")
+            self._status_feedback("Simulación reiniciada")
             return
         if event == "session_discarded":
             self._stop_timers()
             self._discard_requested = False
             self._visualization_error_reported = False
+            self._clear_alert()
             if self.visualization_panel is not None:
                 self.visualization_panel.clear()
             self.metrics_panel.clear()
             self._update_status()
             self.append_message("Sesión descartada.", level="warning")
-            self.statusBar().showMessage("Sesión descartada")
+            self._status_feedback("Sesión descartada")
             return
         if event == "speed_changed":
             speed = float(payload.get("speed", self.controller.speed))
             self.append_message(f"Velocidad de reproducción: {speed:g}×.")
-            self.statusBar().showMessage(f"Velocidad: {speed:g}×")
+            self._status_feedback(f"Velocidad: {speed:g}×")
             return
         if event == "export_completed":
             output_dir = payload.get("output_dir", "")
@@ -1023,7 +1226,7 @@ class MainWindow(QMainWindow):
                 f"Resultados exportados en {output_dir} (origen: {origin}).",
                 level="success",
             )
-            self.statusBar().showMessage("Resultados exportados")
+            self._status_feedback("Resultados exportados")
             return
         if event == "config_changed":
             self._refresh_from_config()
@@ -1037,6 +1240,7 @@ class MainWindow(QMainWindow):
                 )
             return
         if event == "config_loaded":
+            self._clear_alert()
             self._refresh_from_config()
             self._mark_visualization_outdated()
             self.metrics_panel.clear()
@@ -1055,9 +1259,10 @@ class MainWindow(QMainWindow):
                 f"Configuración guardada en {payload.get('path', '')}.",
                 level="success",
             )
-            self.statusBar().showMessage("Configuración guardada")
+            self._status_feedback("Configuración guardada")
             return
         if event == "config_reset":
+            self._clear_alert()
             self._refresh_from_config()
             self._mark_visualization_outdated()
             self.metrics_panel.clear()
@@ -1093,12 +1298,13 @@ class MainWindow(QMainWindow):
             return
         if event == "session_prepared":
             info = payload.get("session_info", {})
+            self._clear_alert()
             self._stop_timers()
             self._update_status()
             self.append_message(
                 self._format_session_info(info), level="success"
             )
-            self.statusBar().showMessage("Sesión preparada (t = 0)")
+            self._status_feedback("Sesión preparada (t = 0)")
             self.metrics_panel.clear(redraw=False)
             self._initialize_visualization()
             self._refresh_metrics(force=True)

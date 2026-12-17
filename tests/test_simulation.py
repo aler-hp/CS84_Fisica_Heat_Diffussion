@@ -377,3 +377,185 @@ def test_random_obstacle_simulation_preserves_bounds_and_energy():
     assert float(updated[~mask].max()) <= 80.0 + 1e-12
     # La dispersion del campo libre debe reducirse con la difusion.
     assert updated[~mask].std() < initial[~mask].std()
+
+def test_hot_region_sizes_centered_rectangular_and_protected_from_obstacles():
+    import copy
+    from experimentation import get_default_config
+    from validation import validate_config
+
+    base = get_default_config("baseline")
+    shape = (11, 13, 15)
+    dx = 0.001
+    base["domain"]["grid_shape"] = list(shape)
+    base["domain"]["domain_size"] = [n * dx for n in shape]
+    base["obstacles"] = {
+        "distribution": "random",
+        "density": 0.20,
+        "seed": 42,
+        "protect_hot_region": True,
+    }
+    for cells in ((3, 3, 3), (5, 5, 5), (9, 9, 9), (3, 5, 7)):
+        config = copy.deepcopy(base)
+        config["initial_conditions"]["hot_region_size"] = [
+            count * dx for count in cells
+        ]
+        validation = validate_config(config)
+        assert validation["valid"] is True, validation["errors"]
+        sim = HeatSimulator.from_config(config)
+        temperature = sim.get_temperature()
+        mask = sim.get_obstacles()
+        hot_mask = temperature == 80.0
+        assert int(hot_mask.sum()) == cells[0] * cells[1] * cells[2]
+        expected = np.zeros(shape, dtype=bool)
+        slices = []
+        for n, count in zip(shape, cells):
+            start = (n - count) // 2
+            slices.append(slice(start, start + count))
+        expected[tuple(slices)] = True
+        np.testing.assert_array_equal(hot_mask, expected)
+        assert not mask[hot_mask].any()  # región caliente protegida
+        # El resto de celdas libres no protegidas inicia a temperatura ambiente.
+        free_ambient = (~mask) & (~hot_mask)
+        assert np.all(temperature[free_ambient] == 20.0)
+
+
+def test_fixed_hot_temperature_source_each_physical_step_and_reset():
+    import copy
+    from experimentation import get_default_config
+    from validation import validate_config
+
+    config = copy.deepcopy(get_default_config("baseline"))
+    shape = (9, 9, 9)
+    dx = 0.001
+    config["run_id"] = "fixed_source_test"
+    config["domain"]["grid_shape"] = list(shape)
+    config["domain"]["domain_size"] = [n * dx for n in shape]
+    config["initial_conditions"]["hot_region_size"] = [0.003, 0.005, 0.007]
+    config["initial_conditions"]["maintain_hot_temperature"] = True
+    config["simulation"]["max_time"] = 0.010
+    config["obstacles"] = {
+        "distribution": "random",
+        "density": 0.15,
+        "seed": 42,
+        "protect_hot_region": True,
+    }
+    validation = validate_config(config)
+    assert validation["valid"] is True, validation["errors"]
+    assert any("conservación de energía" in w.lower() for w in validation["warnings"])
+
+    sim = HeatSimulator.from_config(config)
+    assert sim.maintain_hot_temperature is True
+    assert sim.fixed_temperature == pytest.approx(80.0)
+    fixed_mask = sim.fixed_temperature_mask
+    assert fixed_mask is not None
+    assert int(fixed_mask.sum()) == 3 * 5 * 7
+    initial = sim.get_temperature()
+    mask = sim.get_obstacles()
+    assert not (fixed_mask & mask).any()
+    initial_sum = float(initial[~mask].sum())
+    initial_mean = float(initial[~mask].mean())
+
+    sim.step(1)
+    after_one = sim.get_temperature()
+    np.testing.assert_allclose(after_one[fixed_mask], 80.0, rtol=0.0, atol=1e-12)
+    assert float(after_one[fixed_mask].min()) == pytest.approx(80.0)
+    assert float(after_one[fixed_mask].max()) == pytest.approx(80.0)
+    # Difusión hacia celdas libres circundantes no fijas.
+    non_fixed_free = (~mask) & (~fixed_mask)
+    ambient_mask = non_fixed_free & (initial == 20.0)
+    assert np.any(after_one[ambient_mask] > 20.0)
+    assert float(after_one[~mask].sum()) > initial_sum
+
+    sim.step(9)
+    after_ten = sim.get_temperature()
+    np.testing.assert_allclose(after_ten[fixed_mask], 80.0, rtol=0.0, atol=1e-12)
+    assert float(after_ten[~mask].mean()) > initial_mean
+    np.testing.assert_array_equal(after_ten[mask], initial[mask])
+
+    # Reinicio: recupera exactamente el campo inicial y mantiene la fuente activa.
+    sim.reset()
+    assert sim.get_time() == 0.0
+    np.testing.assert_array_equal(sim.get_temperature(), initial)
+    sim.step(2)
+    np.testing.assert_allclose(
+        sim.get_temperature()[fixed_mask], 80.0, rtol=0.0, atol=1e-12
+    )
+
+
+def test_fixed_source_ignores_blocked_cells_when_hot_region_not_protected():
+    shape = (7, 7, 7)
+    dx = 0.001
+    initial = central_hot_region(shape, dx, 20.0, 80.0, (0.003, 0.003, 0.003))
+    mask = np.zeros(shape, dtype=bool)
+    mask[3, 3, 3] = True  # obstáculo dentro de la región caliente
+    fixed_mask = (initial == 80.0) & ~mask
+    sim = HeatSimulator(
+        initial,
+        mask,
+        dx,
+        dx,
+        0.00011625,
+        fixed_temperature_mask=fixed_mask,
+        fixed_temperature=80.0,
+    )
+    assert sim.maintain_hot_temperature is True
+    blocked_value = float(initial[mask][0])
+    sim.step(8)
+    final = sim.get_temperature()
+    np.testing.assert_array_equal(final[mask], initial[mask])
+    assert float(final[mask][0]) == pytest.approx(blocked_value)
+    np.testing.assert_allclose(final[fixed_mask], 80.0, rtol=0.0, atol=1e-12)
+    with pytest.raises(ValueError):
+        HeatSimulator(
+            initial,
+            mask,
+            dx,
+            dx,
+            0.00011625,
+            fixed_temperature_mask=fixed_mask,
+            fixed_temperature=None,
+        )
+    with pytest.raises(ValueError):
+        HeatSimulator(
+            initial,
+            mask,
+            dx,
+            dx,
+            0.00011625,
+            fixed_temperature_mask=fixed_mask,
+            fixed_temperature=float("nan"),
+        )
+
+
+def test_original_mode_without_maintain_preserves_energy_and_no_source():
+    import copy
+    from experimentation import get_default_config
+
+    config = copy.deepcopy(get_default_config("baseline"))
+    shape = (7, 7, 7)
+    dx = 0.001
+    config["domain"]["grid_shape"] = list(shape)
+    config["domain"]["domain_size"] = [n * dx for n in shape]
+    config["initial_conditions"]["hot_region_size"] = [0.003, 0.003, 0.003]
+    config["obstacles"] = {
+        "distribution": "random",
+        "density": 0.15,
+        "seed": 42,
+        "protect_hot_region": True,
+    }
+    sim = HeatSimulator.from_config(config)
+    assert sim.maintain_hot_temperature is False
+    assert sim.fixed_temperature is None
+    assert sim.fixed_temperature_mask is None
+    initial = sim.get_temperature()
+    mask = sim.get_obstacles()
+    initial_sum = float(initial[~mask].sum())
+    sim.step(12)
+    final = sim.get_temperature()
+    assert float(final[~mask].sum()) == pytest.approx(initial_sum, rel=1e-12)
+    # Comportamiento idéntico a la configuración anterior sin la nueva clave.
+    legacy = copy.deepcopy(config)
+    legacy["initial_conditions"].pop("maintain_hot_temperature", None)
+    sim_legacy = HeatSimulator.from_config(legacy)
+    sim_legacy.step(12)
+    np.testing.assert_allclose(sim_legacy.get_temperature(), final)

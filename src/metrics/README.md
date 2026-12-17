@@ -260,3 +260,14 @@ pytest -q
 - [x] Documentar fórmulas, unidades, criterios y metodología experimental.
 - [x] Actualizar y ejecutar `notebooks/metrics_demo.ipynb` con resultados de fixtures sintéticos.
 - [x] Revisar `configs/experiment_plan.json`: 45 ejecuciones en 13 escenarios; sin cambios de parámetros.
+
+## Fuente térmica permanente (V0.9.3)
+
+Con `initial_conditions.maintain_hot_temperature = true`, `MetricsTracker`
+registra igualmente media, mínimos/máximos, varianza, gradiente y
+homogenización según sus definiciones, pero reporta `effective_diffusivity` y
+`effective_diffusivity_r2` como `None` aunque exista ventana de ajuste: la
+fuente introduce energía y el segundo momento del exceso térmico no puede
+interpretarse automáticamente como difusión libre. Expone
+`maintain_hot_temperature` y `effective_diffusivity_applicable`. La media
+térmica puede cambiar y la conservación de energía no es aplicable.

@@ -21,7 +21,7 @@ como herramientas de desarrollo/pruebas y no se usan en la demostración.
 | `src/validation` (I2) | Implementado: `validate_config`, referencia analítica, RMSE, conservación, límites, aislamiento y convergencia. Evidencia real en `results/validation/`. |
 | `src/metrics` (I3) | Implementado: métricas espaciales/temporales sobre celdas libres, homogenización, difusividad efectiva por ventana de ajuste y `MetricsTracker`. |
 | `src/experimentation` (I4) | Implementado: `expand_experiment_plan` (45 configuraciones), `SimulationSession`, `run_experiment`/`run_experiment_batch`, exportador CSV/JSON/NPZ, preflight/CLI y verificación final de integración. |
-| `src/gui` (I4) | GUI V0.9 estable con PySide6, visor PyVista/PyVistaQt, simulación interactiva no bloqueante, estados explícitos, métricas/gráficas I3 con blitting, exportación interactiva sin sobrescritura y refinamiento visual/rendimiento/robustez. **Pendiente:** ejecución gráfica de lotes (permanece en CLI). |
+| `src/gui` (I4) | GUI V0.9.3 con tema oscuro, tres paneles (izquierdo ocultable), barra de reproducción dinámica, ejes en mm con cuadrícula conmutable, modos sólido/transparente/térmico con volumen discreto y transparencia adaptativa suavizada, métricas sans-serif, región caliente en celdas y fuente térmica permanente opcional, y exportación interactiva sin sobrescritura. **Pendiente:** ejecución gráfica de lotes (permanece en CLI). |
 | `src/analysis` (I5) | Implementado: `load_results`, `calculate_statistics`, `generate_comparison_tables` y `generate_comparison_plots`; evidencia y compatibilidad verificadas con `results/pilot_real/` y resultados exportados desde la GUI. |
 | `configs/demo/` | Cuatro configuraciones reproducibles para la presentación (`baseline`, `random`, `ordered`, `clustered`) con las condiciones del plan oficial. |
 | `docs/demonstration.md` | Secuencia de demostración, instalación, recomendaciones de rendimiento y comprobación manual. |
@@ -288,7 +288,7 @@ timeseries = data["timeseries"]
 - Las funciones `calculate_statistics`, `generate_comparison_tables` y
   `generate_comparison_plots` están pendientes de implementación por I5.
 
-## 13. GUI de configuración, visualización y simulación interactiva (I4 V0.9)
+## 13. GUI de configuración, visualización y simulación interactiva (I4 V0.9.3)
 
 ```bash
 python -m pip install -e ".[gui]"   # PySide6 + PyVista + PyVistaQt (opcional)
@@ -311,9 +311,9 @@ Incluye:
   de `SimulationSession`;
 - visor 3D de celdas discretas con campo térmico en escala fija, obstáculos
   independientes, ejes, opacidad, visibilidad, cámara y cortes XY/XZ/YZ;
-- controles de simulación separados: **Iniciar**, **Pausar**, **Reanudar**,
-  **Avanzar paso**, **Reiniciar** y velocidad `0.25×/0.5×/1×/2×/4×` (modifica
-  iteraciones por actualización de cálculo, nunca `dt`);
+- barra de reproducción bajo el visor con botón dinámico Play/Pausa,
+  **Avanzar paso**, **Reiniciar**, velocidad `0.25×/0.5×/1×/2×/4×` (modifica
+  iteraciones por actualización de cálculo, nunca `dt`) y exportación compacta;
 - estados explícitos **Sin preparar / Preparada / En ejecución / Pausada /
   Finalizada / Error**, con bloqueo de parámetros físicos/geométricos durante
   ejecución o pausa y recuperación exacta del estado inicial al reiniciar;
@@ -328,10 +328,30 @@ Incluye:
   metadatos que identifican `execution_mode="interactive"` y sin
   sobrescritura por defecto;
 - refinamientos V0.8: panel de métricas compacto y colapsable (`Ctrl+M`),
-  estilos/leyenda, bloques de cálculo con presupuesto de tiempo y worker
-  `QThread` opcional para matrices grandes (`>= 250 000` celdas), render
-  adaptativo, gráficas con blitting, avisos de mallas grandes y liberación de
-  recursos al cerrar.
+  bloques de cálculo con presupuesto de tiempo y worker `QThread` opcional para
+  matrices grandes (`>= 250 000` celdas), render adaptativo, gráficas con
+  blitting, avisos de mallas grandes y liberación de recursos al cerrar;
+- rediseño V0.9.1: tema oscuro centralizado (`theme.py`, iconos SVG), tres
+  paneles redimensionables (~23/55/22 %), secciones colapsables, barra de
+  estado compacta con registro desplegable (`Ctrl+L`) y alertas persistentes,
+  preparación automática del caso base al abrir, modos de visualización
+  sólido/transparente/térmico con volumen discreto, opacidad absoluta/adaptativa
+  con sensibilidad, obstáculos con opacidad independiente y estado vacío en
+  gráficas. Detalles en [`docs/gui_redesign_v0_9_1.md`](docs/gui_redesign_v0_9_1.md)
+  y capturas en [`results/gui_redesign/`](results/gui_redesign/);
+- refinamiento V0.9.2: ejes en milímetros con precisión adaptativa y cuadrícula
+  conmutable (`Ctrl+G`), paleta azul–cian–amarillo–rojo, térmico adaptativo
+  suavizado por defecto, controles compactos con vistas `3D/XY/XZ/YZ`, panel
+  izquierdo ocultable (`Ctrl+B`), obstáculos deshabilitados sin obstáculos y
+  métricas sans-serif con cifras tabulares y notación científica. Detalles en
+  [`docs/gui_refinement_v0_9_2.md`](docs/gui_refinement_v0_9_2.md) y evaluación
+  visual en [`results/gui_redesign_v092/`](results/gui_redesign_v092/);
+- condiciones térmicas avanzadas V0.9.3: región caliente configurable en celdas
+  (X/Y/Z, 5×5×5 por defecto) y fuente térmica permanente opcional
+  (`initial_conditions.maintain_hot_temperature`) aplicada por I1 en cada paso
+  físico; I2 advierte la no aplicabilidad de energía/difusividad y I3 reporta
+  `effective_diffusivity=None` con fuente activa. Las configuraciones oficiales
+  permanecen sin cambios.
 
 No incluye ejecución gráfica de lotes ni nuevas métricas científicas. La GUI
 **no** es necesaria para ejecutar las 45 simulaciones por lotes. Las mediciones
