@@ -17,8 +17,9 @@ from typing import Any
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
-    QFormLayout,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -69,18 +70,23 @@ class MetricsPanel(QWidget):
         self.graph_interval_s = float(graph_interval_s)
         self._last_graph_time: float | None = None
         self.graph_update_count = 0
+        self.graph_full_redraw_count = 0
         self.label_update_count = 0
         self.history_length = 0
+        self._blit_background = None
+        self._x_upper: float | None = None
+        self._variance_ymax: float | None = None
+        self._gradient_ymax: float | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(4, 4, 4, 4)
         root.setSpacing(6)
 
         info_group = QGroupBox("Métricas de la simulación", self)
-        info_layout = QFormLayout(info_group)
-        info_layout.setFieldGrowthPolicy(
-            QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
-        )
+        info_layout = QGridLayout(info_group)
+        info_layout.setContentsMargins(8, 8, 8, 6)
+        info_layout.setHorizontalSpacing(8)
+        info_layout.setVerticalSpacing(4)
         self.time_label = QLabel("—", info_group)
         self.iteration_label = QLabel("—", info_group)
         progress_container = QWidget(info_group)
@@ -91,6 +97,7 @@ class MetricsPanel(QWidget):
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_bar.setTextVisible(False)
+        self.progress_bar.setMaximumHeight(14)
         self.progress_label = QLabel("—", progress_container)
         progress_layout.addWidget(self.progress_bar, 1)
         progress_layout.addWidget(self.progress_label)
@@ -103,17 +110,39 @@ class MetricsPanel(QWidget):
         self.homogenization_time_label = QLabel("—", info_group)
         self.effective_diffusivity_label = QLabel("No disponible", info_group)
 
-        info_layout.addRow("Tiempo físico:", self.time_label)
-        info_layout.addRow("Iteración:", self.iteration_label)
-        info_layout.addRow("Progreso:", progress_container)
-        info_layout.addRow("Temperatura mínima:", self.temperature_min_label)
-        info_layout.addRow("Temperatura máxima:", self.temperature_max_label)
-        info_layout.addRow("Temperatura promedio:", self.temperature_mean_label)
-        info_layout.addRow("Varianza espacial:", self.variance_label)
-        info_layout.addRow("Gradiente térmico medio:", self.gradient_label)
-        info_layout.addRow("Homogenización:", self.homogenization_label)
-        info_layout.addRow("Tiempo homogenización:", self.homogenization_time_label)
-        info_layout.addRow("Difusividad efectiva:", self.effective_diffusivity_label)
+        def caption(text: str, tooltip: str = "") -> QLabel:
+            label = QLabel(text, info_group)
+            label.setStyleSheet("color: #475569; font-weight: 600;")
+            if tooltip:
+                label.setToolTip(tooltip)
+            return label
+
+        info_layout.addWidget(caption("Tiempo físico"), 0, 0)
+        info_layout.addWidget(self.time_label, 0, 1)
+        info_layout.addWidget(caption("Iteración"), 0, 2)
+        info_layout.addWidget(self.iteration_label, 0, 3)
+        info_layout.addWidget(caption("Progreso"), 1, 0)
+        info_layout.addWidget(progress_container, 1, 1, 1, 3)
+        info_layout.addWidget(caption("T mínima"), 2, 0)
+        info_layout.addWidget(self.temperature_min_label, 2, 1)
+        info_layout.addWidget(caption("T máxima"), 2, 2)
+        info_layout.addWidget(self.temperature_max_label, 2, 3)
+        info_layout.addWidget(caption("T media"), 3, 0)
+        info_layout.addWidget(self.temperature_mean_label, 3, 1)
+        info_layout.addWidget(caption("Varianza"), 3, 2)
+        info_layout.addWidget(self.variance_label, 3, 3)
+        info_layout.addWidget(caption("Gradiente medio"), 4, 0)
+        info_layout.addWidget(self.gradient_label, 4, 1, 1, 3)
+        info_layout.addWidget(caption("Homogenización"), 5, 0)
+        info_layout.addWidget(self.homogenization_label, 5, 1)
+        info_layout.addWidget(caption("t homogenización"), 5, 2)
+        info_layout.addWidget(self.homogenization_time_label, 5, 3)
+        info_layout.addWidget(caption("Difusividad efectiva"), 6, 0)
+        info_layout.addWidget(self.effective_diffusivity_label, 6, 1, 1, 3)
+        info_layout.setColumnStretch(1, 1)
+        info_layout.setColumnStretch(3, 1)
+
+        fixed_font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         for label in (
             self.time_label,
             self.iteration_label,
@@ -131,28 +160,35 @@ class MetricsPanel(QWidget):
                 Qt.TextInteractionFlag.TextSelectableByMouse
             )
             label.setWordWrap(True)
+            label.setFont(fixed_font)
         root.addWidget(info_group)
 
         graph_group = QGroupBox("Evolución temporal (I3)", self)
         graph_layout = QVBoxLayout(graph_group)
         graph_layout.setContentsMargins(4, 4, 4, 4)
         self.figure = Figure(figsize=(3.0, 3.0), tight_layout=True)
+        self.figure.patch.set_facecolor("#ffffff")
         self.canvas = FigureCanvas(self.figure)
-        self.canvas.setMinimumHeight(220)
+        self.canvas.setMinimumHeight(200)
         self.variance_axes = self.figure.add_subplot(211)
         self.gradient_axes = self.figure.add_subplot(212)
-        self.variance_axes.set_title("Varianza espacial (K²)", fontsize=8)
-        self.gradient_axes.set_title("Gradiente térmico medio (K/m)", fontsize=8)
+        self.variance_axes.set_title("Varianza espacial (K²)", fontsize=8.5)
+        self.gradient_axes.set_title(
+            "Gradiente térmico medio (K/m)", fontsize=8.5
+        )
         self.gradient_axes.set_xlabel("t (s)", fontsize=8)
         for axes in (self.variance_axes, self.gradient_axes):
             axes.tick_params(labelsize=7)
+            axes.set_facecolor("#fbfcfe")
+            axes.grid(True, alpha=0.25, linewidth=0.5)
         (self.variance_line,) = self.variance_axes.plot(
-            [], [], color="#1f77b4", linewidth=1.2
+            [], [], color="#2563eb", linewidth=1.3
         )
         (self.gradient_line,) = self.gradient_axes.plot(
-            [], [], color="#d62728", linewidth=1.2
+            [], [], color="#dc2626", linewidth=1.3
         )
         self._empty_axes()
+        self.canvas.mpl_connect("resize_event", self._on_canvas_resize)
         graph_layout.addWidget(self.canvas, 1)
         root.addWidget(graph_group, 1)
 
@@ -162,7 +198,30 @@ class MetricsPanel(QWidget):
             axes.set_xlim(0.0, 1.0)
             axes.set_ylim(0.0, 1.0)
 
-    def clear(self) -> None:
+    def _invalidate_background(self) -> None:
+        self._blit_background = None
+
+    def _on_canvas_resize(self, _event) -> None:
+        self._invalidate_background()
+
+    def _refresh_background(self) -> None:
+        """Redibuja ejes/etiquetas una vez y guarda la region para blitting."""
+        self.variance_line.set_visible(False)
+        self.gradient_line.set_visible(False)
+        self.canvas.draw()
+        self._blit_background = self.canvas.copy_from_bbox(self.figure.bbox)
+        self.variance_line.set_visible(True)
+        self.gradient_line.set_visible(True)
+        self.graph_full_redraw_count += 1
+        try:
+            self.canvas.restore_region(self._blit_background)
+            self.variance_axes.draw_artist(self.variance_line)
+            self.gradient_axes.draw_artist(self.gradient_line)
+            self.canvas.blit(self.figure.bbox)
+        except Exception:  # noqa: BLE001 - respaldo sin blitting
+            self._invalidate_background()
+
+    def clear(self, *, redraw: bool = True) -> None:
         """Limpia etiquetas y graficas sin representar faltantes como cero."""
         self.time_label.setText("—")
         self.iteration_label.setText("—")
@@ -179,7 +238,12 @@ class MetricsPanel(QWidget):
         self.variance_line.set_data([], [])
         self.gradient_line.set_data([], [])
         self._empty_axes()
-        self.canvas.draw_idle()
+        self._x_upper = None
+        self._variance_ymax = None
+        self._gradient_ymax = None
+        self._invalidate_background()
+        if redraw:
+            self.canvas.draw_idle()
         self._last_graph_time = None
         self.history_length = 0
 
@@ -278,11 +342,16 @@ class MetricsPanel(QWidget):
         if history is None and history_provider is not None:
             history = history_provider()
         if history is not None:
-            self._update_graphs(history)
+            self._update_graphs(history, max_time=max_time)
             self._last_graph_time = now
             self.graph_update_count += 1
 
-    def _update_graphs(self, history: Sequence[Mapping[str, Any]]) -> None:
+    def _update_graphs(
+        self,
+        history: Sequence[Mapping[str, Any]],
+        *,
+        max_time: float | None = None,
+    ) -> None:
         times: list[float] = []
         variances: list[float] = []
         gradients: list[float] = []
@@ -300,14 +369,62 @@ class MetricsPanel(QWidget):
         self.history_length = len(times)
         self.variance_line.set_data(times, variances)
         self.gradient_line.set_data(times, gradients)
-        for axes in (self.variance_axes, self.gradient_axes):
-            if len(times) == 0:
-                axes.set_xlim(0.0, 1.0)
-                axes.set_ylim(0.0, 1.0)
-            else:
-                if len(times) == 1:
-                    t0 = times[0]
-                    axes.set_xlim(t0 - 0.5, t0 + 0.5)
-                axes.relim()
-                axes.autoscale_view()
-        self.canvas.draw_idle()
+
+        if len(times) == 0:
+            if self._x_upper is not None or self._variance_ymax is not None:
+                self._x_upper = None
+                self._variance_ymax = None
+                self._gradient_ymax = None
+                self._empty_axes()
+                self._invalidate_background()
+            return
+
+        # Escalas estables: crecen solo si es necesario; el eje X usa max_time.
+        x_candidate = max(
+            [float(max_time or 0.0), float(times[-1]), 1e-12]
+        )
+        x_upper = self._x_upper
+        if x_upper is None or x_candidate > x_upper * 1.001:
+            x_upper = max(x_candidate, 1e-12)
+            if max_time and x_upper > float(max_time) * 1.05:
+                x_upper = float(max_time)
+        variance_max_data = max(variances) if variances else 0.0
+        gradient_max_data = max(gradients) if gradients else 0.0
+        variance_ymax = self._variance_ymax
+        if variance_ymax is None or variance_max_data > variance_ymax * 0.98:
+            variance_ymax = max(variance_max_data * 1.08, 1.0)
+            if variance_max_data == 0.0:
+                variance_ymax = 1.0
+        gradient_ymax = self._gradient_ymax
+        if gradient_ymax is None or gradient_max_data > gradient_ymax * 0.98:
+            gradient_ymax = max(gradient_max_data * 1.08, 1.0)
+            if gradient_max_data == 0.0:
+                gradient_ymax = 1.0
+
+        limits_changed = (
+            self._x_upper != x_upper
+            or self._variance_ymax != variance_ymax
+            or self._gradient_ymax != gradient_ymax
+        )
+        if limits_changed:
+            self._x_upper = x_upper
+            self._variance_ymax = variance_ymax
+            self._gradient_ymax = gradient_ymax
+            self.variance_axes.set_xlim(0.0, x_upper)
+            self.variance_axes.set_ylim(0.0, variance_ymax)
+            self.gradient_axes.set_xlim(0.0, x_upper)
+            self.gradient_axes.set_ylim(0.0, gradient_ymax)
+            self._invalidate_background()
+
+        if self._blit_background is None:
+            self._refresh_background()
+        else:
+            try:
+                self.canvas.restore_region(self._blit_background)
+                self.variance_axes.draw_artist(self.variance_line)
+                self.gradient_axes.draw_artist(self.gradient_line)
+                self.canvas.blit(self.figure.bbox)
+            except Exception:  # noqa: BLE001 - respaldo ante backend sin blit
+                self._invalidate_background()
+                self._refresh_background()
+        self.canvas.flush_events()

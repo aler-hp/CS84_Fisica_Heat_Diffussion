@@ -9,21 +9,25 @@ matemático-numérica (I2), las métricas y el diseño experimental (I3), la
 ejecución/visualización (I4) y el análisis estadístico (I5), con interfaces y
 datos de prueba acordados para permitir trabajo paralelo y asíncrono.
 
-## 2. Estado de la implementación inicial
+## 2. Estado de la implementación (integración definitiva V0.9)
 
-Este repositorio es la **infraestructura base**. No contiene todavía la
-solución completa de las tareas de los cinco integrantes.
+Los cinco módulos científicos y de aplicación están implementados y
+verificados con componentes reales; los mocks de `fixtures/` permanecen solo
+como herramientas de desarrollo/pruebas y no se usan en la demostración.
 
-| Componente | Estado en el repositorio base |
+| Componente | Estado actual |
 |---|---|
-| `src/simulation` (I1) | Núcleo vectorizado de la segunda entrega reutilizado para el caso sin obstáculos (`HeatSimulator`, `central_hot_region`, getters, `reset`). **Pendiente I1:** actualización con celdas bloqueadas, generación de obstáculos (`random`, `ordered`, `grouped`) y pruebas físicas ampliadas. |
-| `src/validation` (I2) | Implementado: validación de configuración, referencia analítica, RMSE, conservación, límites, aislamiento y convergencia. Evidencia real en `results/validation/`. |
-| `src/metrics` (I3) | Plantillas con firmas y `NotImplementedError`. **Pendiente I3:** métricas espaciales/temporales, `MetricsTracker` y difusividad efectiva por ventana de ajuste. |
-| `src/experimentation` (I4) | `expand_experiment_plan` (45 configuraciones), orquestador `run_experiment`/`run_experiment_batch`, exportador CSV/JSON/NPZ, preflight/CLI y sesión incremental `SimulationSession`. |
-| `src/gui` (I4) | GUI V0.7 con PySide6, visor PyVista/PyVistaQt, simulación interactiva no bloqueante con `QTimer` (iniciar/pausar/reanudar/paso/reiniciar/velocidad), estados explícitos, métricas y gráficas temporales de I3, y exportación interactiva sin sobrescritura. **Pendiente I4:** ejecución gráfica de lotes; sin nuevas métricas científicas. |
-| `src/analysis` (I5) | `load_results` para resultados reales o sintéticos. **Pendiente I5:** estadísticas, tablas y gráficas comparativas. |
-| `fixtures/` | Datos **sintéticos** reproducibles, mocks de I1/I2/I3 y 45 ejecuciones sintéticas coherentes. |
-| `notebooks/` | Cinco notebooks iniciales válidos con ejemplos mínimos y secciones TODO. |
+| `src/simulation` (I1) | Implementado: `HeatSimulator` con obstáculos aislantes, `generate_obstacles` (`random`, `ordered`, `grouped`), `central_hot_region`, actualización síncrona e `reset` exacto. |
+| `src/validation` (I2) | Implementado: `validate_config`, referencia analítica, RMSE, conservación, límites, aislamiento y convergencia. Evidencia real en `results/validation/`. |
+| `src/metrics` (I3) | Implementado: métricas espaciales/temporales sobre celdas libres, homogenización, difusividad efectiva por ventana de ajuste y `MetricsTracker`. |
+| `src/experimentation` (I4) | Implementado: `expand_experiment_plan` (45 configuraciones), `SimulationSession`, `run_experiment`/`run_experiment_batch`, exportador CSV/JSON/NPZ, preflight/CLI y verificación final de integración. |
+| `src/gui` (I4) | GUI V0.9 estable con PySide6, visor PyVista/PyVistaQt, simulación interactiva no bloqueante, estados explícitos, métricas/gráficas I3 con blitting, exportación interactiva sin sobrescritura y refinamiento visual/rendimiento/robustez. **Pendiente:** ejecución gráfica de lotes (permanece en CLI). |
+| `src/analysis` (I5) | Implementado: `load_results`, `calculate_statistics`, `generate_comparison_tables` y `generate_comparison_plots`; evidencia y compatibilidad verificadas con `results/pilot_real/` y resultados exportados desde la GUI. |
+| `configs/demo/` | Cuatro configuraciones reproducibles para la presentación (`baseline`, `random`, `ordered`, `clustered`) con las condiciones del plan oficial. |
+| `docs/demonstration.md` | Secuencia de demostración, instalación, recomendaciones de rendimiento y comprobación manual. |
+| `results/readiness/final_integration_report.json` | Informe de integración final V0.9 con decisión `READY` y evidencias. |
+| `fixtures/` | Datos **sintéticos** reproducibles, mocks explícitos de I1/I2/I3 y 45 ejecuciones sintéticas coherentes (no evidencia física). |
+| `notebooks/` | Cinco notebooks iniciales válidos con ejemplos mínimos. |
 
 El código original de la segunda entrega (`simulacion_difusion.py`) se conserva
 en la raíz como referencia histórica; el núcleo numérico sin obstáculos fue
@@ -68,14 +72,17 @@ heat-diffusion/
 │   ├── validation/           # I2: validate_config, analítica, verificación, convergencia
 │   ├── metrics/              # I3: métricas espaciales, temporales y tracker
 │   ├── experimentation/      # I4: runner, exporter, preflight, CLI, visualization
-│   ├── gui/                  # I4: GUI PySide6 + visor PyVista + simulación interactiva (V0.7)
+│   ├── gui/                  # I4: GUI PySide6 + visor PyVista + simulación interactiva
 │   └── analysis/             # I5: load_results, statistics, plots, tables
 ├── contracts/                # especificaciones e interfaces (fuente de verdad)
-├── configs/                  # baseline, pilot, experiment_plan, validation
+├── configs/                  # baseline, pilot, experiment_plan, validation, demo/
+├── docs/                     # demonstration.md (guía de demostración)
+├── scripts/                  # verify_final_integration.py
 ├── fixtures/                 # datos sintéticos, generador y mocks
 ├── notebooks/                # 5 notebooks iniciales
 ├── tests/                    # pruebas de infraestructura e integración
-└── results/                  # validation/, experiments/{synthetic,real}/, analysis/
+└── results/                  # validation/, experiments/, pilot_real/, analysis/,
+                              # readiness/, gui_benchmarks/, benchmarks/
 ```
 
 Cada paquete de `src/` incluye un `README.md` autónomo dirigido a su
@@ -88,7 +95,7 @@ responsable.
 | **I1** | `src/simulation/` | Extender el simulador de la segunda entrega con obstáculos aislantes y distribuciones `random`, `ordered`, `grouped`; actualización incremental, condiciones iniciales/máscaras personalizadas, reset exacto y getters seguros. |
 | **I2** | `src/validation/` | Validar el simulador de I1: `validate_config`, solución analítica, RMSE, estabilidad, conservación de energía, límites térmicos, aislamiento de obstáculos y convergencia espacial/temporal. No crea un segundo simulador. |
 | **I3** | `src/metrics/` | Implementar métricas sobre celdas libres, criterios de homogenización, difusividad efectiva mediante ventana de ajuste válida, `MetricsTracker` incremental y mantener el diseño experimental de 45 ejecuciones. |
-| **I4** | `src/experimentation/`, `src/gui/` | Expandir el plan, ejecutar simulaciones con I1+I2+I3, exportar CSV/JSON/NPZ, mantener `app.py` y desarrollar la GUI interactiva (configuración V0.5, visor 3D V0.6, simulación interactiva V0.7). |
+| **I4** | `src/experimentation/`, `src/gui/` | Expandir el plan, ejecutar simulaciones con I1+I2+I3, exportar CSV/JSON/NPZ, mantener `app.py`, GUI interactiva V0.5–V0.9, escenarios demo y verificación de integración final. |
 | **I5** | `src/analysis/` | Cargar resultados, calcular estadísticas descriptivas, generar tablas y gráficas comparativas e interpretar resultados sin confundir repeticiones con muestras temporales. |
 
 ## 6. Dependencias entre componentes
@@ -206,8 +213,10 @@ omiten automáticamente si no está instalado; las del controlador y la lógica
 de configuración se ejecutan siempre. Las pruebas del visor
 (`tests/test_visualization.py`) requieren además PyVista y PyVistaQt. Las
 pruebas del controlador interactivo (`tests/test_controller.py`) no requieren
-Qt. En entornos sin pantalla se usa `QT_QPA_PLATFORM=offscreen` y
-`PYVISTA_OFF_SCREEN=true`.
+Qt. La integración definitiva y los escenarios demo se verifican en
+`tests/test_final_integration.py` y con
+`scripts/verify_final_integration.py`. En entornos sin pantalla se usa
+`QT_QPA_PLATFORM=offscreen` y `PYVISTA_OFF_SCREEN=true`.
 
 ## 11. Flujo de experimentación
 
@@ -279,7 +288,7 @@ timeseries = data["timeseries"]
 - Las funciones `calculate_statistics`, `generate_comparison_tables` y
   `generate_comparison_plots` están pendientes de implementación por I5.
 
-## 13. GUI de configuración, visualización y simulación interactiva (I4 V0.7)
+## 13. GUI de configuración, visualización y simulación interactiva (I4 V0.9)
 
 ```bash
 python -m pip install -e ".[gui]"   # PySide6 + PyVista + PyVistaQt (opcional)
@@ -317,11 +326,41 @@ Incluye:
   con frecuencia limitada;
 - exportación de una simulación finalizada mediante el exportador V0.3, con
   metadatos que identifican `execution_mode="interactive"` y sin
-  sobrescritura por defecto.
+  sobrescritura por defecto;
+- refinamientos V0.8: panel de métricas compacto y colapsable (`Ctrl+M`),
+  estilos/leyenda, bloques de cálculo con presupuesto de tiempo y worker
+  `QThread` opcional para matrices grandes (`>= 250 000` celdas), render
+  adaptativo, gráficas con blitting, avisos de mallas grandes y liberación de
+  recursos al cerrar.
 
 No incluye ejecución gráfica de lotes ni nuevas métricas científicas. La GUI
-**no** es necesaria para ejecutar las 45 simulaciones por lotes. Detalles y
-comprobaciones manuales en [`src/gui/README.md`](src/gui/README.md).
+**no** es necesaria para ejecutar las 45 simulaciones por lotes. Las mediciones
+de rendimiento están separadas en `results/gui_benchmarks/` y las
+recomendaciones para matrices mayores (preferir hasta `50³` para uso
+interactivo; `100³` es prueba de estrés) y comprobaciones manuales están en
+[`src/gui/README.md`](src/gui/README.md).
+
+### Integración final y demostración (V0.9)
+
+- Escenarios demo: `configs/demo/{baseline,random,ordered,clustered}.json`
+  (mismas condiciones del plan oficial, 20 % para los tres casos con
+  obstáculos; semillas verificadas 42/42; `ordered` determinista).
+- Secuencia de presentación: [`docs/demonstration.md`](docs/demonstration.md).
+- Verificación reproducible (componentes reales, demo, flujo GUI→exportación→I5,
+  consistencia de `results/pilot_real`, preflight oficial y aislamiento de
+  terminal):
+
+  ```bash
+  python scripts/verify_final_integration.py \
+      --output results/readiness/final_integration_report.json --run-tests
+  ```
+
+- Decisión actual: **READY** en
+  `results/readiness/final_integration_report.json`. El lote oficial de 45
+  ejecuciones no se ejecuta automáticamente en esta etapa: el plan y el piloto
+  real existente son consistentes con los módulos actuales y el preflight del
+  plan oficial es `READY`. La comprobación visual manual en pantalla real queda
+  documentada como paso previo a la presentación.
 
 ## 14. Convenciones de desarrollo colaborativo
 

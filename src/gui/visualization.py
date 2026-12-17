@@ -24,6 +24,7 @@ independientes, sin escala de color térmica.
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -41,12 +42,18 @@ OBSTACLE_EDGE_COLOR = "#111111"
 FIELD_EDGE_COLOR = "#222222"
 FIELD_CMAP = "coolwarm"
 SCALAR_BAR_TITLE = "Temperatura (°C)"
+EDGE_CELL_LIMIT = 150_000  # Los bordes por celda son costosos en mallas masivas.
 
 
-def _as_temperature(array: Any) -> np.ndarray:
-    """Copia float64 de un campo térmico tridimensional sin mutar la entrada."""
+def _as_temperature(array: Any, *, copy: bool = True) -> np.ndarray:
+    """Arreglo float64 tridimensional; copia por defecto sin mutar la entrada."""
     try:
-        result = np.array(array, dtype=np.float64, copy=True)
+        if copy:
+            result = np.array(array, dtype=np.float64, copy=True)
+        else:
+            result = np.asarray(array)
+            if result.dtype != np.float64:
+                result = result.astype(np.float64, copy=True)
     except (TypeError, ValueError) as exc:
         raise ValueError("temperature debe ser un arreglo numérico tridimensional.") from exc
     if result.ndim != 3 or result.size == 0:
@@ -54,9 +61,16 @@ def _as_temperature(array: Any) -> np.ndarray:
     return result
 
 
-def _as_mask(array: Any, shape: tuple[int, int, int]) -> np.ndarray:
-    """Copia booleana de la máscara de obstáculos validada contra ``shape``."""
-    mask = np.array(array, dtype=bool, copy=True)
+def _as_mask(
+    array: Any, shape: tuple[int, int, int], *, copy: bool = True
+) -> np.ndarray:
+    """Máscara booleana validada contra ``shape``; copia por defecto."""
+    if copy:
+        mask = np.array(array, dtype=bool, copy=True)
+    else:
+        mask = np.asarray(array)
+        if mask.dtype != np.bool_:
+            mask = mask.astype(bool, copy=True)
     if mask.ndim != 3 or mask.shape != shape:
         raise ValueError(
             "mask debe ser una máscara booleana tridimensional con la misma "
@@ -82,6 +96,8 @@ class ThermalVisualizationWidget(QWidget):
         self._obstacles_visible = True
         self._geometry_revision = 0
         self._temperature_update_count = 0
+        self.scene_initialization_time_ms: float | None = None
+        self.last_update_time_ms: float | None = None
         self._clear_state()
 
         layout = QVBoxLayout(self)
@@ -105,8 +121,11 @@ class ThermalVisualizationWidget(QWidget):
         self._base_grid: Any = None
         self._free_ids: np.ndarray | None = None
         self._obstacle_ids: np.ndarray | None = None
+        self._free_c_ids: np.ndarray | None = None
         self._slice_free_ids: np.ndarray | None = None
         self._slice_obstacle_ids: np.ndarray | None = None
+        self._slice_free_c_ids: np.ndarray | None = None
+        self._edges_enabled = True
         self._field_mesh: Any = None
         self._obstacle_mesh: Any = None
         self._slice_field_mesh: Any = None
@@ -147,6 +166,22 @@ class ThermalVisualizationWidget(QWidget):
     @property
     def obstacles_visible(self) -> bool:
         return bool(self._obstacles_visible)
+
+    @property
+    def edges_enabled(self) -> bool:
+        return bool(self._edges_enabled)
+
+    def _f_ids_to_c_ids(self, f_ids: np.ndarray) -> np.ndarray:
+        """Convierte indices aplanados orden F (VTK) a orden C (NumPy)."""
+        assert self._shape is not None
+        nx, ny, nz = self._shape
+        ids = np.asarray(f_ids, dtype=np.int64)
+        if ids.size == 0:
+            return np.empty(0, dtype=np.int64)
+        i = ids % nx
+        j = (ids // nx) % ny
+        k = ids // (nx * ny)
+        return (i * ny * nz + j * nz + k).astype(np.int64, copy=False)
 
     @property
     def temperature_range(self) -> tuple[float, float] | None:
@@ -254,15 +289,19 @@ class ThermalVisualizationWidget(QWidget):
         temperature: np.ndarray,
         mask: np.ndarray,
         dx: float,
+        *,
+        copy: bool = True,
     ) -> None:
         """Construye la escena inicial a partir del campo y la máscara.
 
         La escala térmica queda fijada por los valores iniciales de las celdas
         libres. Las celdas bloqueadas se excluyen del campo y se representan
-        como una malla independiente. Las entradas no se modifican.
+        como una malla independiente. Con ``copy=True`` (por defecto) las
+        entradas no se modifican ni se comparten por referencia.
         """
-        temperature_copy = _as_temperature(temperature)
-        mask_copy = _as_mask(mask, temperature_copy.shape)
+        start = time.perf_counter()
+        temperature_array = _as_temperature(temperature, copy=copy)
+        mask_array = _as_mask(mask, temperature_array.shape, copy=copy)
         if isinstance(dx, bool):
             raise ValueError("dx debe ser un número finito positivo.")
         try:
@@ -272,24 +311,31 @@ class ThermalVisualizationWidget(QWidget):
         if not math.isfinite(spacing) or spacing <= 0.0:
             raise ValueError("dx debe ser un número finito positivo.")
 
-        free = ~mask_copy
-        if not np.any(free):
+        flat_mask = mask_array.ravel(order="F")
+        free_ids = np.flatnonzero(~flat_mask)
+        obstacle_ids = np.flatnonzero(flat_mask)
+        if free_ids.size == 0:
             raise ValueError(
                 "La máscara no contiene celdas libres para visualizar el campo."
             )
-        free_values = temperature_copy[free]
+
+        self.clear()
+        self._shape = temperature_array.shape
+        self._dx = spacing
+        self._mask = mask_array
+        self._temperature = temperature_array
+        self._free_ids = free_ids
+        self._obstacle_ids = obstacle_ids
+        self._free_c_ids = self._f_ids_to_c_ids(free_ids)
+        free_values = temperature_array.reshape(-1)[self._free_c_ids]
         if not np.all(np.isfinite(free_values)):
             raise ValueError(
                 "El campo térmico contiene valores no finitos en celdas libres."
             )
-        temperature_range = (float(np.min(free_values)), float(np.max(free_values)))
-
-        self.clear()
-        self._shape = temperature_copy.shape
-        self._dx = spacing
-        self._mask = mask_copy
-        self._temperature = temperature_copy
-        self._temperature_range = temperature_range
+        self._temperature_range = (
+            float(np.min(free_values)),
+            float(np.max(free_values)),
+        )
 
         nx, ny, nz = self._shape
         self._base_grid = pv.ImageData(
@@ -297,27 +343,23 @@ class ThermalVisualizationWidget(QWidget):
             spacing=(spacing, spacing, spacing),
             origin=(0.0, 0.0, 0.0),
         )
-        flat_mask = mask_copy.ravel(order="F")
-        self._free_ids = np.flatnonzero(~flat_mask)
-        self._obstacle_ids = np.flatnonzero(flat_mask)
-        flat_temperature = temperature_copy.ravel(order="F")
 
         self._field_mesh = self._base_grid.extract_cells(self._free_ids)
-        self._field_mesh.cell_data["temperature"] = flat_temperature[
-            self._free_ids
-        ]
+        self._field_mesh.cell_data["temperature"] = free_values
         if self._obstacle_ids.size:
             self._obstacle_mesh = self._base_grid.extract_cells(
                 self._obstacle_ids
             )
 
+        self._edges_enabled = int(self._free_ids.size) <= EDGE_CELL_LIMIT
+        obstacle_edges = int(self._obstacle_ids.size) <= EDGE_CELL_LIMIT
         clim = self._render_clim()
         self._field_actor = self.plotter.add_mesh(
             self._field_mesh,
             scalars="temperature",
             clim=clim,
             cmap=FIELD_CMAP,
-            show_edges=True,
+            show_edges=self._edges_enabled,
             edge_color=FIELD_EDGE_COLOR,
             line_width=0.5,
             opacity=self._opacity,
@@ -327,6 +369,11 @@ class ThermalVisualizationWidget(QWidget):
                 "title": SCALAR_BAR_TITLE,
                 "fmt": "%.1f",
                 "n_labels": 5,
+                "vertical": True,
+                "position_x": 0.84,
+                "position_y": 0.12,
+                "width": 0.08,
+                "height": 0.74,
             },
             reset_camera=False,
         )
@@ -335,7 +382,7 @@ class ThermalVisualizationWidget(QWidget):
             self._obstacle_actor = self.plotter.add_mesh(
                 self._obstacle_mesh,
                 color=OBSTACLE_COLOR,
-                show_edges=True,
+                show_edges=obstacle_edges,
                 edge_color=OBSTACLE_EDGE_COLOR,
                 line_width=0.5,
                 opacity=1.0,
@@ -349,6 +396,9 @@ class ThermalVisualizationWidget(QWidget):
         self._apply_visibility(render=False)
         self.reset_camera()
         self.plotter.render()
+        self.scene_initialization_time_ms = 1000.0 * (
+            time.perf_counter() - start
+        )
 
     def _add_bounds_axes(self) -> None:
         bounds = self._full_bounds()
@@ -367,46 +417,50 @@ class ThermalVisualizationWidget(QWidget):
         )
 
     # -------------------------------------------------------------- update
-    def update_temperature(self, temperature: np.ndarray) -> None:
+    def update_temperature(
+        self, temperature: np.ndarray, *, copy: bool = True
+    ) -> None:
         """Actualiza el campo térmico reutilizando geometría y actores.
 
         No reconstruye mallas, no crea actores, no cambia la escala térmica y
-        no restablece la cámara. Solo se leen las celdas libres.
+        no restablece la cámara. Solo se leen las celdas libres. Con
+        ``copy=True`` (por defecto) no comparte memoria con la entrada.
         """
         if not self._initialized or self._mask is None or self._shape is None:
             raise RuntimeError(
                 "El visor no está inicializado; llame primero a initialize_field."
             )
-        array = _as_temperature(temperature)
+        start = time.perf_counter()
+        array = _as_temperature(temperature, copy=copy)
         if array.shape != self._shape:
             raise ValueError(
                 "La nueva temperatura debe tener la misma forma que la escena "
                 f"inicializada ({self._shape})."
             )
-        free_values = array[~self._mask]
+        assert self._free_c_ids is not None
+        flattened = array.reshape(-1)
+        free_values = flattened[self._free_c_ids]
         if not np.all(np.isfinite(free_values)):
             raise ValueError(
                 "El campo térmico contiene valores no finitos en celdas libres."
             )
         self._temperature = array
-        flat_temperature = array.ravel(order="F")
-        self._field_mesh.cell_data["temperature"] = flat_temperature[
-            self._free_ids
-        ]
+        self._field_mesh.cell_data["temperature"] = free_values
         self._refresh_actor_scalars(self._field_mesh, self._field_actor)
         if (
             self._slice_field_mesh is not None
             and self._slice_field_actor is not None
-            and self._slice_free_ids is not None
+            and self._slice_free_c_ids is not None
         ):
-            self._slice_field_mesh.cell_data["temperature"] = flat_temperature[
-                self._slice_free_ids
+            self._slice_field_mesh.cell_data["temperature"] = flattened[
+                self._slice_free_c_ids
             ]
             self._refresh_actor_scalars(
                 self._slice_field_mesh, self._slice_field_actor
             )
         self._temperature_update_count += 1
         self.plotter.render()
+        self.last_update_time_ms = 1000.0 * (time.perf_counter() - start)
 
     def _bind_actor_mesh(self, actor: Any, mesh: Any) -> None:
         """Hace que el mapper del actor use directamente la malla actualizable.
@@ -545,6 +599,7 @@ class ThermalVisualizationWidget(QWidget):
         self._slice_obstacle_mesh = None
         self._slice_free_ids = None
         self._slice_obstacle_ids = None
+        self._slice_free_c_ids = None
 
     def set_slice(self, axis: str, index: int) -> None:
         """Muestra un corte interno XY, XZ o YZ en la posición indicada."""
@@ -574,19 +629,21 @@ class ThermalVisualizationWidget(QWidget):
         free_ids, obstacle_ids = self._slice_ids(normalized, index_int)
         self._slice_free_ids = free_ids
         self._slice_obstacle_ids = obstacle_ids
-        flat_temperature = self._temperature.ravel(order="F")
+        self._slice_free_c_ids = self._f_ids_to_c_ids(free_ids)
+        flattened = self._temperature.reshape(-1)
         clim = self._render_clim()
+        slice_edges = int(free_ids.size) <= EDGE_CELL_LIMIT
         if free_ids.size:
             self._slice_field_mesh = self._base_grid.extract_cells(free_ids)
-            self._slice_field_mesh.cell_data["temperature"] = flat_temperature[
-                free_ids
+            self._slice_field_mesh.cell_data["temperature"] = flattened[
+                self._slice_free_c_ids
             ]
             self._slice_field_actor = self.plotter.add_mesh(
                 self._slice_field_mesh,
                 scalars="temperature",
                 clim=clim,
                 cmap=FIELD_CMAP,
-                show_edges=True,
+                show_edges=slice_edges,
                 edge_color=FIELD_EDGE_COLOR,
                 line_width=0.5,
                 opacity=self._opacity,
@@ -604,7 +661,7 @@ class ThermalVisualizationWidget(QWidget):
             self._slice_obstacle_actor = self.plotter.add_mesh(
                 self._slice_obstacle_mesh,
                 color=OBSTACLE_COLOR,
-                show_edges=True,
+                show_edges=int(obstacle_ids.size) <= EDGE_CELL_LIMIT,
                 edge_color=OBSTACLE_EDGE_COLOR,
                 line_width=0.5,
                 opacity=1.0,
@@ -694,7 +751,17 @@ class ThermalVisualizationWidget(QWidget):
             pass
         self.plotter.clear()
         self._clear_state()
+        self.scene_initialization_time_ms = None
+        self.last_update_time_ms = None
         self.plotter.render()
+
+    def release(self) -> None:
+        """Libera referencias de datos y cierra el interactor sin renderizar."""
+        self._clear_state()
+        try:
+            self.plotter.close()
+        except Exception:  # noqa: BLE001 - cierre defensivo
+            pass
 
     def closeEvent(self, event) -> None:  # noqa: N802 - API Qt
         try:
@@ -728,6 +795,14 @@ class VisualizationPanel(QWidget):
         self.outdated_label.setVisible(False)
         layout.addWidget(self.outdated_label)
 
+        self.legend_label = QLabel(
+            "Color: temperatura (°C) · Gris oscuro: obstáculos (sin temperatura física)",
+            self,
+        )
+        self.legend_label.setWordWrap(True)
+        self.legend_label.setStyleSheet("color: #475569;")
+        layout.addWidget(self.legend_label)
+
         self.viewer = ThermalVisualizationWidget(self)
         layout.addWidget(self.viewer, 1)
 
@@ -747,8 +822,10 @@ class VisualizationPanel(QWidget):
         temperature: np.ndarray,
         mask: np.ndarray,
         dx: float,
+        *,
+        copy: bool = True,
     ) -> None:
-        self.viewer.initialize_field(temperature, mask, dx)
+        self.viewer.initialize_field(temperature, mask, dx, copy=copy)
         self.controls.set_available(True)
         self.controls.set_view_mode("full")
         self.controls.configure_slice(None, None, None)
@@ -756,8 +833,10 @@ class VisualizationPanel(QWidget):
         self.controls.set_obstacles_visible(self.viewer.obstacles_visible)
         self.outdated_label.setVisible(False)
 
-    def update_temperature(self, temperature: np.ndarray) -> None:
-        self.viewer.update_temperature(temperature)
+    def update_temperature(
+        self, temperature: np.ndarray, *, copy: bool = True
+    ) -> None:
+        self.viewer.update_temperature(temperature, copy=copy)
 
     def set_opacity(self, value: float) -> None:
         self.viewer.set_opacity(value)
@@ -832,6 +911,9 @@ class VisualizationPanel(QWidget):
         self.controls.update_slice_label(
             axis, int(index), self.viewer.slice_dimension_for(axis)
         )
+
+    def release(self) -> None:
+        self.viewer.release()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - API Qt
         try:

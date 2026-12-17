@@ -1,14 +1,14 @@
 {
   "format_version": "1.0",
-  "generated_at": "2026-12-17T00:44:59.796769+00:00",
+  "generated_at": "2026-12-17T02:55:17.278572+00:00",
   "decision": "READY",
   "mode": "official",
   "code_version": {
     "source": "git",
-    "commit": "9d812911eeb6817272976170431b5eebd4918797",
-    "short_commit": "9d812911eeb6",
+    "commit": "eb22f2f6ee37ec1430f84338b4ae97818155da02",
+    "short_commit": "eb22f2f6ee37",
     "dirty": true,
-    "changed_files_count": 5
+    "changed_files_count": 23
   },
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
@@ -421,7 +421,7 @@
       "category": "integridad_archivos",
       "description": "Espacio de almacenamiento suficiente y directorio de salida accesible",
       "status": "PASS",
-      "evidence": "output_dir=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results\\official; ancestro=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results; accesible=True; libre=63101.1 MiB; requerido_estimado=529.9 MiB.",
+      "evidence": "output_dir=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results\\official; ancestro=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results; accesible=True; libre=61484.4 MiB; requerido_estimado=529.9 MiB.",
       "responsible": "I4",
       "critical": true
     },
@@ -430,7 +430,7 @@
       "category": "integridad_archivos",
       "description": "Identificacion de la version del codigo utilizado",
       "status": "WARNING",
-      "evidence": "commit=9d812911eeb6817272976170431b5eebd4918797; dirty=True; archivos_cambiados=5.",
+      "evidence": "commit=eb22f2f6ee37ec1430f84338b4ae97818155da02; dirty=True; archivos_cambiados=23.",
       "responsible": "I4",
       "critical": false
     }

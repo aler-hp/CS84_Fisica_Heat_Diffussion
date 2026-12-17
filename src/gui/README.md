@@ -2,13 +2,18 @@
 
 ## Objetivo
 
-Interfaz gráfica V0.7 con **PySide6**, **PyVista** y **PyVistaQt** para
+Interfaz gráfica V0.9 estable con **PySide6**, **PyVista** y **PyVistaQt** para
 configurar, validar, inicializar y ejecutar de forma interactiva simulaciones
 individuales, visualizar el campo térmico tridimensional y analizar métricas
 temporales generadas por I3. La ejecución experimental por terminal no
 requiere ninguna biblioteca gráfica.
 
-No incluye ejecución gráfica de lotes ni nuevas métricas científicas.
+V0.8 refinó presentación, capacidad de respuesta, rendimiento y robustez sin
+cambiar el modelo científico ni añadir nuevas métricas. V0.9 consolida la
+integración definitiva con los módulos reales I1–I5, los escenarios de
+demostración en `configs/demo/`, la guía `docs/demonstration.md` y el informe
+`results/readiness/final_integration_report.json`. No incluye ejecución
+gráfica de lotes ni nuevas métricas científicas.
 
 ## Estructura
 
@@ -86,20 +91,28 @@ en ejecución o pausa). El menú **Simulación → Descartar sesión** vuelve a
 
 ## Ejecución no bloqueante
 
-- `QTimer` de cálculo (`compute_interval_ms`, 40 ms por defecto) llama a
-  `GuiController.advance_running()`, que avanza
-  `max(1, round(4 · velocidad))` iteraciones por tick.
+- `QTimer` de cálculo (`compute_interval_ms`, 40 ms por defecto) ejecuta bloques
+  de `max(1, round(4 · velocidad))` iteraciones mediante
+  `GuiController.advance_running(max_iterations=..., time_budget_s=...)`.
+  El presupuesto de tiempo (`compute_time_budget_s`, 20 ms por defecto) corta
+  el bloque entre pasos para no monopolizar el hilo de interfaz en mallas
+  grandes; no omite registros ni cambia `dt`.
 - `QTimer` de renderizado (`render_interval_ms`, 50 ms por defecto) actualiza
-  el visor y el panel de métricas a partir del último estado disponible.
+  el visor y el panel de métricas a partir del último estado disponible. Si un
+  render tarda más que el intervalo base, el intervalo se adapta para dejar
+  tiempo al bucle de eventos.
 - Frecuencia de cálculo y de renderizado son independientes; durante
   pausa/finalización los temporizadores se detienen.
+- Para matrices con `>= 250 000` celdas (`async_cell_threshold`), el bloque se
+  ejecuta en un `QThread` interno (`_AdvanceThread`) que solo llama a
+  `compute_advance_block`; la actualización de estado y de widgets se realiza
+  siempre en el hilo principal. Pausar, reiniciar, descartar o cerrar durante
+  un bloque en curso se atiende de forma segura (espera/deferido).
 - El visor reutiliza mallas y actores (`update_temperature`) sin reconstruir
   la escena ni restablecer la cámara; es posible rotar, cambiar opacidad,
   ocultar obstáculos y mover cortes XY/XZ/YZ durante ejecución o pausa.
 - Se respetan los criterios de finalización de `SimulationSession`
   (`max_time`, homogenización o rango térmico si están activos).
-- No se utiliza `QThread`: las mediciones con `QTimer` mantienen la interfaz
-  responsiva para las mallas y bloqueos configurados.
 
 ## Panel de métricas (`metrics_panel.py`)
 
@@ -116,7 +129,51 @@ Valores mostrados (tomados de `get_current_metrics`, `get_metrics_summary` y
 Los valores no disponibles se muestran como `—` o «No disponible», nunca como
 cero. La actualización de las gráficas está limitada por
 `graph_interval_s` (0.25 s por defecto), independientemente de la frecuencia
-de actualización de las etiquetas.
+de actualización de las etiquetas. Las líneas se actualizan mediante blitting
+de Matplotlib; el fondo (ejes/leyendas) solo se redibuja al cambiar las
+escalas o al redimensionar. El panel puede colapsarse con el botón
+**«Métricas»** del visor o **Ver → Mostrar panel de métricas** (`Ctrl+M`) para
+ampliar el espacio de visualización.
+
+## Refinamientos V0.8 (visual, rendimiento y robustez)
+
+- **Interfaz:** panel de métricas compacto en cuadrícula con tipografía
+  monoespaciada para valores numéricos, gráficas con rejilla, estilos
+  consistentes de grupos/botones/mensajes, leyenda textual de color/obstáculos,
+  barra de colores vertical y comportamiento redimensionable con panel de
+  métricas en área desplazable y colapsable.
+- **Visor térmico:** umbral adaptativo de bordes por celda
+  (`EDGE_CELL_LIMIT = 150 000`, justificado por el coste medido en `100³`),
+  leyenda de obstáculos independiente y preservación de cámara/cortes durante
+  actualizaciones. No se modifican valores físicos ni la escala fija.
+- **Rendimiento:** eliminación de copias redundantes de temperatura,
+  extracción de valores libres mediante índices NumPy orden C precalculados,
+  caché de información estática de sesión en `metrics_snapshot`, estado sin
+  escaneos completos por fotograma, presupuesto de tiempo por tick, worker
+  `QThread` solo para matrices grandes, render adaptativo y blitting de
+  gráficas.
+- **Robustez:** avisos no bloqueantes para mallas grandes (`>= 125 000` y
+  `>= 1 000 000` celdas), manejo de fallos de inicialización/ejecución/exportación,
+  liberación de referencias y cierre seguro durante ejecución, y protección
+  contra acumulación de actores, temporizadores, listeners e historiales.
+- **Mediciones:** ver `results/gui_benchmarks/README.md` y
+  `benchmarks/benchmark_gui.py`. Resumen: fetch de temperatura `100³` de
+  ~5.8 ms a ~2 ms, render `100³` de ~92 ms a ~60 ms (offscreen), actualización
+  de gráficas con 2000 puntos de ~313 ms a ~29–37 ms con blitting, y p95 de
+  latencia de interfaz en `100³` de ~366 ms (síncrono) a ~14 ms con worker;
+  un paso individual de `100³` sigue costando ~0.17–0.21 s.
+
+### Recomendaciones para matrices mayores
+
+- `25³` (15 625 celdas): interactiva y fluida.
+- `25×50×25` (31 250) y `50³` (125 000): interactivas con presupuesto de
+  tiempo; el paso científico domina (~2 ms y ~15–17 ms respectivamente).
+- `100³` (1 000 000): prueba de estrés; ~0.17–0.21 s por paso, ~558 MB de pico.
+  El worker mantiene la interfaz mayormente responsiva, pero cada paso tarda
+  más que el presupuesto; se recomienda reducir la resolución o usar cortes
+  para trabajo interactivo prolongado.
+- No se impone un límite máximo arbitrario de dimensiones; los avisos son
+  informativos y se recomienda usar la CLI/lote para simulaciones muy grandes.
 
 ## Exportación interactiva
 
@@ -205,7 +262,11 @@ Cobertura principal:
   cortes durante actualizaciones;
 - formato de valores no disponibles y limitación de frecuencia de gráficas;
 - pruebas heredadas de V0.5/V0.6 y ausencia de importación de librerías
-  gráficas desde terminal.
+  gráficas desde terminal;
+- V0.8: colapso/restauración del panel de métricas, avisos de malla grande,
+  ruta `QThread` con pausa/reinicio, cierre durante ejecución, preparación/
+  reinicio/descarte repetidos sin acumulación, blitting de gráficas, umbral de
+  bordes y presupuesto de tiempo por bloque.
 
 ## Comprobaciones manuales recomendadas
 
@@ -223,11 +284,43 @@ Cobertura principal:
 6. Probar `random`, `ordered`, `grouped` y un dominio rectangular; repetir
    inicio/pausa/reanudación y observar las gráficas de varianza/gradiente y los
    valores de homogenización/difusividad efectiva.
+7. Colapsar y restaurar el panel de métricas con el botón **«Métricas»** y con
+   `Ctrl+M`; redimensionar la ventana y comprobar que el visor conserva el
+   espacio principal y las gráficas siguen legibles.
+8. Introducir una malla `50³` o `100³` y comprobar el aviso informativo; en
+   `100³` verificar que la ventana sigue respondiendo (pausa, cámara, cierre)
+   aunque cada paso científico sea lento.
 
-## Limitaciones pendientes
+## Integración final V0.9 y demostración
+
+- Escenarios reproducibles: `configs/demo/baseline.json`,
+  `configs/demo/random.json`, `configs/demo/ordered.json` y
+  `configs/demo/clustered.json` (mismas condiciones del plan oficial; densidad
+  20 % con semilla 42 para `random`/`grouped`, `ordered` determinista).
+- Secuencia de presentación paso a paso: `docs/demonstration.md`.
+- Verificación automática reproducible con componentes reales (sin mocks):
+  `python scripts/verify_final_integration.py --output results/readiness/final_integration_report.json --run-tests`.
+  Comprueba I1–I5, demo en GUI offscreen, flujo GUI→exportación→I5,
+  equivalencia numérica GUI/terminal, consistencia de `results/pilot_real`,
+  preflight READY del plan oficial (sin ejecutar las 45 simulaciones) y
+  aislamiento de la ejecución por terminal.
+- Decisión registrada: **READY** (ver
+  `results/readiness/final_integration_report.json`). La comprobación visual
+  manual en pantalla real no se declara superada por el entorno automatizado y
+  queda recomendada antes de exponer. El lote oficial de 45 no se ejecuta en
+  esta etapa.
+
+## Limitaciones pendientes (V1.0)
 
 - Sin ejecución gráfica de lotes experimentales (sigue en la CLI).
 - Sin nuevas métricas científicas ni cambios al diseño experimental.
 - La edición de parámetros internos (`dx`, `dt`, difusividad, temperaturas,
   tamaño de región caliente, umbrales) continúa realizándose en los JSON.
 - La revisión visual OpenGL final requiere ejecución manual con pantalla real.
+- En `100³` un paso científico (~0.17–0.21 s) supera el presupuesto de 20 ms;
+  el worker evita bloquear el bucle de eventos y la latencia p95 baja a ~14 ms,
+  pero el bloqueo máximo (~0.34 s) corresponde a un paso en curso. Para mayor
+  fluidez se recomienda ≤ `50³` o reducir la resolución/cortes.
+- Los tiempos `render_cycle_ms` del benchmark offscreen incluyen eventos de
+  pintado de Qt/VTK y son ruidosos; las decisiones de optimización se apoyan
+  también en `temperature_fetch_ms`, `viewer_scene_ms`, gráficas y memoria.

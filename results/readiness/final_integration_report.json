@@ -1,0 +1,435 @@
+{
+  "generated_at": "2026-12-17T02:55:03.401806+00:00",
+  "version": "I4 V0.9",
+  "decision": "READY",
+  "blocking_checks": [],
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.15.2 (tags/v3.15.2:5e58eaa, Oct 25 2026, 17:27:03) [MSC v.1951 64 bit (AMD64)]",
+    "processor": "Intel64 Family 6 Model 158 Stepping 9, GenuineIntel"
+  },
+  "dependencies_declared": {
+    "core": [
+      "numpy>=1.24",
+      "pandas>=1.5",
+      "matplotlib>=3.6"
+    ],
+    "gui": [
+      "PySide6>=6.5",
+      "pyvista>=0.43",
+      "pyvistaqt>=0.11"
+    ],
+    "dev": [
+      "pytest>=7.0",
+      "jupyter>=1.0",
+      "nbformat>=5.0",
+      "nbclient>=0.9",
+      "ipykernel>=6.0"
+    ]
+  },
+  "terminal_isolation": {
+    "passed": true,
+    "returncode": 0,
+    "stdout": "OK",
+    "stderr": ""
+  },
+  "clean_environment": {
+    "executed": true,
+    "passed": true,
+    "install_command": "python -m pip install -e \".[dev,gui]\"",
+    "steps": {
+      "venv_created": true,
+      "install_ok": true,
+      "imports_ok": true,
+      "cli_experiment_ok": true,
+      "i5_reads_clean_export": true
+    }
+  },
+  "real_modules": {
+    "dependencies": {
+      "components": {
+        "simulation": "simulation.simulator.HeatSimulator",
+        "metrics": "metrics.tracker.MetricsTracker",
+        "validation": "validation.verification.validate_config"
+      },
+      "origins": {
+        "simulation": "real",
+        "metrics": "real",
+        "validation": "real"
+      },
+      "uses_provisional": false,
+      "is_provisional": false,
+      "all_real": true
+    },
+    "all_real": true,
+    "i1": {
+      "passed": true,
+      "simulator_step": true,
+      "obstacles_reproducible": true
+    },
+    "i2": {
+      "passed": true,
+      "valid_demo": true,
+      "invalid_dt_rejected": true,
+      "errors_invalid": [
+        "Configuracion inestable: r=1.1625 supera el limite 1/6 (0.166667). Reduzca dt, aumente dx o revise D."
+      ]
+    },
+    "i3": {
+      "passed": true
+    },
+    "i5": {
+      "passed": true,
+      "pilot_real_summary_rows": 7,
+      "pilot_real_timeseries_rows": 14007,
+      "tables": [
+        "by_density",
+        "by_distribution",
+        "homogenization_proportion",
+        "scenario_summary"
+      ],
+      "figures": [
+        "01_varianza_temporal.png",
+        "02_varianza_normalizada_temporal.png",
+        "03_gradiente_termico_temporal.png",
+        "04_tiempo_homogenizacion_vs_densidad.png",
+        "05_difusividad_efectiva_vs_densidad.png",
+        "06_comparacion_distribuciones.png",
+        "07_proporcion_homogenizadas.png"
+      ]
+    }
+  },
+  "demo_scenarios": [
+    {
+      "name": "baseline",
+      "file": "configs\\demo\\baseline.json",
+      "run_id": "demo_baseline",
+      "distribution": "none",
+      "density_requested": 0.0,
+      "seed": null,
+      "valid": true,
+      "shared_conditions_match_official_plan": true,
+      "blocked_cells": 0,
+      "expected_blocked_cells": 0,
+      "density_actual": 0.0,
+      "reproducible": true,
+      "validation_errors": [],
+      "validation_warnings": []
+    },
+    {
+      "name": "random",
+      "file": "configs\\demo\\random.json",
+      "run_id": "demo_random_20_seed42",
+      "distribution": "random",
+      "density_requested": 0.2,
+      "seed": 42,
+      "valid": true,
+      "shared_conditions_match_official_plan": true,
+      "blocked_cells": 3125,
+      "expected_blocked_cells": 3125,
+      "density_actual": 0.2,
+      "reproducible": true,
+      "validation_errors": [],
+      "validation_warnings": []
+    },
+    {
+      "name": "ordered",
+      "file": "configs\\demo\\ordered.json",
+      "run_id": "demo_ordered_20",
+      "distribution": "ordered",
+      "density_requested": 0.2,
+      "seed": null,
+      "valid": true,
+      "shared_conditions_match_official_plan": true,
+      "blocked_cells": 3125,
+      "expected_blocked_cells": 3125,
+      "density_actual": 0.2,
+      "reproducible": true,
+      "validation_errors": [],
+      "validation_warnings": []
+    },
+    {
+      "name": "clustered",
+      "file": "configs\\demo\\clustered.json",
+      "run_id": "demo_clustered_20_seed42",
+      "distribution": "grouped",
+      "density_requested": 0.2,
+      "seed": 42,
+      "valid": true,
+      "shared_conditions_match_official_plan": true,
+      "blocked_cells": 3125,
+      "expected_blocked_cells": 3125,
+      "density_actual": 0.2,
+      "reproducible": true,
+      "validation_errors": [],
+      "validation_warnings": []
+    }
+  ],
+  "gui_demo_scenarios": {
+    "executed": true,
+    "scenarios": [
+      {
+        "name": "baseline",
+        "run_id": "demo_baseline",
+        "prepared": true,
+        "state": "prepared",
+        "uses_provisional": false,
+        "all_real": true,
+        "viewer_initialized": true,
+        "viewer_field_cells": 15625,
+        "viewer_obstacle_cells": 0,
+        "temperature_range": [
+          20.0,
+          80.0
+        ],
+        "scalar_bar_present": true,
+        "initial_variance": 28.569600000000005,
+        "initial_gradient": 200.0,
+        "manual_step_iteration": 1,
+        "errors": null
+      },
+      {
+        "name": "random",
+        "run_id": "demo_random_20_seed42",
+        "prepared": true,
+        "state": "prepared",
+        "uses_provisional": false,
+        "all_real": true,
+        "viewer_initialized": true,
+        "viewer_field_cells": 12500,
+        "viewer_obstacle_cells": 3125,
+        "temperature_range": [
+          20.0,
+          80.0
+        ],
+        "scalar_bar_present": true,
+        "initial_variance": 35.64,
+        "initial_gradient": 252.46904993740438,
+        "manual_step_iteration": 1,
+        "errors": null
+      },
+      {
+        "name": "ordered",
+        "run_id": "demo_ordered_20",
+        "prepared": true,
+        "state": "prepared",
+        "uses_provisional": false,
+        "all_real": true,
+        "viewer_initialized": true,
+        "viewer_field_cells": 12500,
+        "viewer_obstacle_cells": 3125,
+        "temperature_range": [
+          20.0,
+          80.0
+        ],
+        "scalar_bar_present": true,
+        "initial_variance": 35.64,
+        "initial_gradient": 232.81936076789543,
+        "manual_step_iteration": 1,
+        "errors": null
+      },
+      {
+        "name": "clustered",
+        "run_id": "demo_clustered_20_seed42",
+        "prepared": true,
+        "state": "prepared",
+        "uses_provisional": false,
+        "all_real": true,
+        "viewer_initialized": true,
+        "viewer_field_cells": 12500,
+        "viewer_obstacle_cells": 3125,
+        "temperature_range": [
+          20.0,
+          80.0
+        ],
+        "scalar_bar_present": true,
+        "initial_variance": 35.64,
+        "initial_gradient": 243.62606232294618,
+        "manual_step_iteration": 1,
+        "errors": null
+      }
+    ]
+  },
+  "end_to_end": {
+    "executed": true,
+    "config": "configs/demo/baseline.json",
+    "gui_finished": true,
+    "terminal_status": "completed",
+    "gui_status": "finished",
+    "final_time": 2.0,
+    "final_iteration": 2000,
+    "numerical_equivalence": {
+      "config_equal": true,
+      "summary_equal": true,
+      "timeseries_equal": true,
+      "snapshots_equal": true
+    },
+    "numerical_equivalence_passed": true,
+    "export": {
+      "passed": true,
+      "metadata_origin": "experimental",
+      "execution_mode": "interactive",
+      "interactive": true,
+      "source": "gui_interactive",
+      "uses_provisional": false,
+      "all_real": true,
+      "notes": "Resultado de una simulacion interactiva ejecutada desde la GUI; no forma parte del lote experimental oficial."
+    },
+    "i5_load_and_analysis": {
+      "passed": true,
+      "summary_rows": 1,
+      "timeseries_rows": 2001,
+      "configurations": 1,
+      "tables": [
+        "by_density",
+        "by_distribution",
+        "homogenization_proportion",
+        "scenario_summary"
+      ],
+      "figures_count": 7
+    }
+  },
+  "existing_results_and_official_batch": {
+    "pilot_real": {
+      "path": "results/pilot_real",
+      "summary_rows": 7,
+      "timeseries_rows": 14007,
+      "configurations": 7,
+      "metadata_origin": "experimental",
+      "uses_provisional": false,
+      "all_real": true,
+      "statuses": [
+        "completed"
+      ],
+      "consistent_with_current_modules": true,
+      "baseline_consistency": {
+        "initial_state_matches_current_i1": true,
+        "final_variance_matches_current_i3": true,
+        "final_gradient_matches_current_i3": true
+      },
+      "snapshot_checks": [
+        {
+          "run_id": "baseline",
+          "snapshot": true,
+          "initial_state_matches_current_i1": true,
+          "time_iteration_monotonic": true,
+          "snapshots": 41
+        },
+        {
+          "run_id": "random_05_seed42",
+          "snapshot": true,
+          "initial_state_matches_current_i1": true,
+          "time_iteration_monotonic": true,
+          "snapshots": 41
+        },
+        {
+          "run_id": "random_30_seed42",
+          "snapshot": true,
+          "initial_state_matches_current_i1": true,
+          "time_iteration_monotonic": true,
+          "snapshots": 41
+        },
+        {
+          "run_id": "ordered_05",
+          "snapshot": true,
+          "initial_state_matches_current_i1": true,
+          "time_iteration_monotonic": true,
+          "snapshots": 41
+        },
+        {
+          "run_id": "ordered_30",
+          "snapshot": true,
+          "initial_state_matches_current_i1": true,
+          "time_iteration_monotonic": true,
+          "snapshots": 41
+        },
+        {
+          "run_id": "grouped_05_seed42",
+          "snapshot": true,
+          "initial_state_matches_current_i1": true,
+          "time_iteration_monotonic": true,
+          "snapshots": 41
+        },
+        {
+          "run_id": "grouped_30_seed42",
+          "snapshot": true,
+          "initial_state_matches_current_i1": true,
+          "time_iteration_monotonic": true,
+          "snapshots": 41
+        }
+      ]
+    },
+    "official_45_batch": {
+      "status": "not_executed_in_repository",
+      "present": false,
+      "directories": [],
+      "plan_preflight_decision": "READY",
+      "preflight_summary": {
+        "PASS": 40,
+        "WARNING": 3,
+        "FAIL": 0,
+        "NOT_CHECKED": 0,
+        "total": 43,
+        "critical_failures": 0,
+        "critical_not_checked": 0
+      },
+      "blocking_checks": [],
+      "warnings": [
+        {
+          "id": "plan.fit_window",
+          "evidence": "effective_diffusivity_fit_window es null en el plan oficial: no se estima D_eff (permitido por metrics_spec; no invalida la ejecucion)."
+        },
+        {
+          "id": "geom.connectivity",
+          "evidence": "29 configuraciones presentan >1 componente libre (ej.: {'grouped_05_seed43': 4, 'grouped_05_seed44': 2, 'grouped_05_seed45': 3, 'grouped_05_seed46': 3, 'grouped_10_seed42': 6}); los contratos no definen una politica de aceptacion/rechazo para regiones desconectadas, por lo que no se descartan automaticamente."
+        },
+        {
+          "id": "files.code_version",
+          "evidence": "commit=eb22f2f6ee37ec1430f84338b4ae97818155da02; dirty=True; archivos_cambiados=23."
+        }
+      ],
+      "dependencies": {
+        "components": {
+          "simulation": "simulation.simulator.HeatSimulator",
+          "metrics": "metrics.tracker.MetricsTracker",
+          "validation": "validation.verification.validate_config"
+        },
+        "origins": {
+          "simulation": "real",
+          "metrics": "real",
+          "validation": "real"
+        },
+        "uses_provisional": false,
+        "is_provisional": false,
+        "all_real": true
+      },
+      "note": "El plan oficial de 45 ejecuciones se valida con el preflight; no se ejecutaron las 45 simulaciones en esta etapa."
+    },
+    "scientific_results_remain_valid": true
+  },
+  "tests": {
+    "executed": true,
+    "returncode": 0,
+    "passed": true,
+    "summary": "........................................................................ [ 94%] | ............                                                             [100%] | 228 passed in 63.30s (0:01:03)"
+  },
+  "manual_graphical_check": {
+    "status": "not_performed_in_automated_environment",
+    "note": "La verificacion automatizada se ejecuta en modo offscreen. Antes de la presentacion se recomienda la comprobacion visual descrita en docs/demonstration.md; no se declara superada aqui."
+  },
+  "limitations_pending_v1": [
+    "Lote oficial de 45 simulaciones no ejecutado en esta etapa (solo preflight READY y piloto real de 7 configuraciones).",
+    "Comprobacion visual manual en pantalla real pendiente de realizar antes de exponer.",
+    "En mallas 100^3 cada paso cientifico tarda ~0.17-0.21 s; usar <=50^3 para interaccion fluida.",
+    "La edicion de parametros internos (dx, dt, difusividad, temperaturas, region caliente, umbrales) sigue realizandose en JSON.",
+    "Sin ejecucion grafica de lotes experimentales (permanece en la CLI)."
+  ],
+  "evidences": [
+    "tests/test_controller.py, tests/test_gui.py, tests/test_visualization.py, tests/test_integration.py, tests/test_preflight.py",
+    "results/gui_benchmarks/README.md",
+    "docs/demonstration.md",
+    "configs/demo/README.md",
+    "results/readiness/readiness_report.json",
+    "results/pilot_real/ y results/analysis/"
+  ]
+}

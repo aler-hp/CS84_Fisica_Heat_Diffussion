@@ -397,9 +397,22 @@ class ConfigurationPanel(QWidget):
             total_cells = int(math.prod(grid))
             dx = size[0] / grid[0]
             dimensions = " × ".join(f"{value:g}" for value in size)
+            warning = ""
+            if total_cells >= 1_000_000:
+                warning = (
+                    "\n⚠ Malla muy grande (>1 000 000 celdas): el cálculo, la "
+                    "escena y la memoria pueden ser muy costosos; se recomienda "
+                    "reducir la resolución o usar cortes."
+                )
+            elif total_cells >= 125_000:
+                warning = (
+                    "\n⚠ Malla grande (>125 000 celdas): el avance y el "
+                    "renderizado pueden ser más lentos; considere usar cortes "
+                    "o una malla menor."
+                )
             self.grid_info_label.setText(
                 f"Celdas totales: {total_cells}\n"
-                f"Dimensiones físicas: {dimensions} m (dx = {dx:g} m)"
+                f"Dimensiones físicas: {dimensions} m (dx = {dx:g} m){warning}"
             )
         else:
             self.grid_info_label.setText(
@@ -447,6 +460,7 @@ class VisualizationControlBar(QWidget):
     reset_camera_requested = Signal()
     rotate_requested = Signal(float)
     zoom_requested = Signal(float)
+    metrics_visibility_changed = Signal(bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -490,11 +504,20 @@ class VisualizationControlBar(QWidget):
         self.reset_camera_button.clicked.connect(
             self.reset_camera_requested.emit
         )
+        self.metrics_button = QToolButton(self)
+        self.metrics_button.setText("Métricas")
+        self.metrics_button.setCheckable(True)
+        self.metrics_button.setChecked(True)
+        self.metrics_button.setToolTip(
+            "Mostrar u ocultar el panel de métricas para ampliar el visor"
+        )
+        self.metrics_button.toggled.connect(self._on_metrics_toggled)
         camera_row.addWidget(self.rotate_left_button)
         camera_row.addWidget(self.rotate_right_button)
         camera_row.addWidget(self.zoom_in_button)
         camera_row.addWidget(self.zoom_out_button)
         camera_row.addWidget(self.reset_camera_button)
+        camera_row.addWidget(self.metrics_button)
         camera_hint = QLabel("Arrastrar: rotar · Rueda: zoom", self)
         camera_hint.setStyleSheet("color: gray;")
         camera_row.addWidget(camera_hint, 1)
@@ -542,7 +565,6 @@ class VisualizationControlBar(QWidget):
 
         self.set_available(False)
 
-    # ------------------------------------------------------------- consultas
     @property
     def slice_axis(self) -> str | None:
         return self._slice_axis
@@ -575,6 +597,18 @@ class VisualizationControlBar(QWidget):
         if self._syncing:
             return
         self.slice_index_changed.emit(int(value))
+
+    def _on_metrics_toggled(self, checked: bool) -> None:
+        if self._syncing:
+            return
+        self.metrics_visibility_changed.emit(bool(checked))
+
+    def set_metrics_visible(self, visible: bool) -> None:
+        self._syncing = True
+        try:
+            self.metrics_button.setChecked(bool(visible))
+        finally:
+            self._syncing = False
 
     # ------------------------------------------------------- sincronizacion
     def set_available(self, available: bool) -> None:

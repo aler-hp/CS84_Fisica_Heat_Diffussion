@@ -6,15 +6,16 @@ Configurar y ejecutar simulaciones individuales de difusión térmica usando los
 componentes de I1 (`simulation`), I2 (`validation`) e I3 (`metrics`), exportar
 resultados según `contracts/output_spec.md` y, en etapas posteriores,
 implementar la visualización. Esta entrega corresponde a
-**I4 V0.1 + V0.2 + V0.3 + V0.4 + V0.5 + V0.6 + V0.7**: gestión de
-configuraciones, dependencias explícitas, ejecución individual incremental,
+**I4 V0.1 + V0.2 + V0.3 + V0.4 + V0.5 + V0.6 + V0.7 + V0.8 + V0.9**: gestión
+de configuraciones, dependencias explícitas, ejecución individual incremental,
 expansión dinámica del plan, ejecución secuencial por lotes con progreso,
 exportación reproducible, preflight científico, CLI de terminal, GUI PySide6
-de configuración/inicialización, visor tridimensional PyVista/PyVistaQt y
-simulación interactiva no bloqueante con métricas y exportación (el paquete
-`src/gui/` tiene su propio README). No incluye paralelismo, ejecución gráfica
-de lotes, nuevas métricas científicas ni ejecuta automáticamente las 45
-simulaciones oficiales.
+de configuración/inicialización, visor tridimensional PyVista/PyVistaQt,
+simulación interactiva no bloqueante con métricas/exportación, refinamiento
+visual/de rendimiento/robustez e integración definitiva verificada con
+escenarios demo y compatibilidad I5 (el paquete `src/gui/` tiene su propio
+README). No incluye paralelismo, ejecución gráfica de lotes, nuevas métricas
+científicas ni ejecuta automáticamente las 45 simulaciones oficiales.
 
 ## Estado de los módulos de los que depende I4
 
@@ -208,6 +209,45 @@ ejecución desde terminal no importa bibliotecas gráficas.
 6. Pruebas nuevas de controlador, temporizadores, métricas, exportación,
    equivalencia numérica GUI/terminal, distribuciones de obstáculos y dominio
    rectangular.
+
+## Alcance obligatorio de I4 V0.8 (refinamiento visual, rendimiento y robustez)
+
+1. Refinamiento visual de la GUI: panel de métricas compacto y colapsable
+   (`Ctrl+M`/botón «Métricas»), estilos consistentes, leyenda de obstáculos,
+   barra de colores vertical, gráficas con rejilla y visor como elemento
+   principal redimensionable.
+2. Optimizaciones de rendimiento sin cambiar el modelo científico: menos copias
+   de temperatura, índices orden C precalculados en el visor, caché de
+   información estática de sesión, umbral de bordes para mallas masivas,
+   render adaptativo, bloques con presupuesto de tiempo (20 ms), worker
+   `QThread` opcional para matrices `>= 250 000` celdas y blitting de
+   Matplotlib para las gráficas dinámicas.
+3. Robustez: avisos de mallas grandes, manejo de fallos de
+   inicialización/ejecución/exportación, liberación de recursos al cerrar,
+   cierre seguro durante ejecución y ausencia de acumulación de actores,
+   temporizadores, listeners o historiales.
+4. Benchmark reproducible `benchmarks/benchmark_gui.py` con mediciones
+   separadas en `results/gui_benchmarks/` para `25³`, `50³`, `25×50×25` y
+   `100³` (estrés opcional), incluyendo memoria y gráficas de 2000 puntos.
+5. Sin nuevas métricas científicas, algoritmos, lotes gráficos ni cambios a
+   resultados experimentales oficiales.
+
+## Alcance obligatorio de I4 V0.9 (integración definitiva)
+
+1. Escenarios demo reproducibles en `configs/demo/` (`baseline`, `random`,
+   `ordered`, `clustered`) con las condiciones físicas y numéricas del plan
+   oficial y semillas verificadas (42 para `random`/`grouped` 20 %).
+2. Guía de presentación `docs/demonstration.md` y verificador reproducible
+   `scripts/verify_final_integration.py`, que genera
+   `results/readiness/final_integration_report.json`.
+3. Evidencia de integración real: I1–I3 e I5 funcionales, GUI sin mocks,
+   flujo GUI→exportación→I5, equivalencia numérica GUI/terminal, consistencia
+   de `results/pilot_real` con los módulos actuales, preflight `READY` del
+   plan oficial (sin ejecutar las 45 simulaciones) y aislamiento de librerías
+   gráficas en terminal.
+4. Decisión final `READY` registrada con bloqueos vacíos y limitaciones para
+   V1.0 (lote oficial de 45 no ejecutado, comprobación visual manual pendiente
+   en pantalla real, recomendación de hasta `50³` para interacción fluida).
 
 ## Arquitectura
 
@@ -775,12 +815,15 @@ python app.py   # abre la GUI V0.7 de simulación interactiva
 - **Visualización/GUI:** `src/experimentation/visualization.py` contiene las
   plantillas estáticas de gráficas de análisis; el visor 3D interactivo y la
   simulación interactiva viven en `src/gui/` con PySide6/PyVista/PyVistaQt
-  (V0.6/V0.7). La GUI permite configurar, validar, preparar sesiones,
-  visualizar el campo y obstáculos, ejecutar/pausar/reanudar/avanzar/reiniciar
-  con `QTimer`, consultar métricas y gráficas de I3 y exportar resultados
-  interactivos sin sobrescritura. No incluye ejecución gráfica de lotes ni
-  nuevas métricas científicas. PySide6, PyVista y PyVistaQt son opcionales; las
-  pruebas de widgets/visor se omiten si faltan.
+  (V0.6–V0.8). La GUI permite configurar, validar, preparar sesiones,
+  visualizar el campo y obstáculos, ejecutar/pausar/reanudar/avanzar/reiniciar,
+  consultar métricas y gráficas optimizadas de I3 y exportar resultados
+  interactivos sin sobrescritura; incluye worker `QThread` opcional y
+  presupuesto de tiempo para matrices grandes. No incluye ejecución gráfica de
+  lotes ni nuevas métricas científicas. PySide6, PyVista y PyVistaQt son
+  opcionales; las pruebas de widgets/visor se omiten si faltan. Rendimiento:
+  ver `results/gui_benchmarks/` y `src/gui/README.md` (recomendado hasta `50³`
+  para uso interactivo; `100³` es prueba de estrés).
 - **Exportación:** no hay exportación incremental a nivel de fila dentro de una
   simulación (solo por simulación finalizada con `ProgressiveExporter`); una
   exportación con `overwrite=True` reemplaza los archivos obligatorios pero no

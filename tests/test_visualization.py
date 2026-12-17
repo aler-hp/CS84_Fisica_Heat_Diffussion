@@ -653,6 +653,28 @@ def test_repeated_initialization_and_clear_do_not_accumulate_actors(
     assert viewer.temperature_range == pytest.approx((20.0, 80.0))
 
 
+def test_adaptive_edges_threshold_and_timing_attributes(
+    make_viewer, gui_env, monkeypatch
+):
+    viz = pytest.importorskip("gui.visualization")
+    viewer = make_viewer()
+    temperature = _unique_temperature((4, 4, 4))
+    mask = np.zeros((4, 4, 4), dtype=bool)
+    viewer.initialize_field(temperature, mask, 0.1)
+    assert viewer.edges_enabled is True
+    assert viewer.scene_initialization_time_ms is not None
+    assert viewer.scene_initialization_time_ms >= 0.0
+    viewer.update_temperature(temperature + 1.0)
+    assert viewer.last_update_time_ms is not None
+    assert viewer.last_update_time_ms >= 0.0
+
+    monkeypatch.setattr(viz, "EDGE_CELL_LIMIT", 5)
+    viewer.initialize_field(temperature, mask, 0.1)
+    assert viewer.edges_enabled is False
+    assert viewer.field_actor.prop.show_edges is False
+    assert viewer.scene_initialization_time_ms is not None
+
+
 def test_inputs_are_not_mutated_and_input_validation(make_viewer, gui_env):
     viewer = make_viewer()
     shape = (3, 4, 5)

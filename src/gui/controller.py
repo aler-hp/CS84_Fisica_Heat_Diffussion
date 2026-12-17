@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import copy
 import math
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -146,6 +147,7 @@ class GuiController:
         self._last_error: str | None = None
         self._initial_temperature: np.ndarray | None = None
         self._initial_mask: np.ndarray | None = None
+        self._session_static: dict[str, Any] | None = None
 
         overrides = (simulator_cls, tracker_cls, validate_fn)
         if dependencies is not None and any(value is not None for value in overrides):
@@ -276,6 +278,7 @@ class GuiController:
         self._session = None
         self._initial_temperature = None
         self._initial_mask = None
+        self._session_static = None
         self.validation_result = None
         self._last_error = None
         self._revision += 1
@@ -486,6 +489,7 @@ class GuiController:
             self._session = None
             self._initial_temperature = None
             self._initial_mask = None
+            self._session_static = None
             errors = validation.get("errors", [])
             if isinstance(errors, (str, bytes)) or not isinstance(errors, (list, tuple)):
                 errors = [str(errors)]
@@ -513,6 +517,7 @@ class GuiController:
             self._session = None
             self._initial_temperature = None
             self._initial_mask = None
+            self._session_static = None
             error = f"No se pudo inicializar la sesion: {exc}"
             self._set_error(error)
             self._notify(
@@ -535,6 +540,17 @@ class GuiController:
         self._initial_mask = np.array(
             session.get_obstacles(), dtype=bool, copy=True
         )
+        mask_array = self._initial_mask
+        total_cells = int(mask_array.size)
+        obstacle_cells = int(mask_array.sum())
+        self._session_static = {
+            "grid_shape": tuple(self._initial_temperature.shape),
+            "total_cells": total_cells,
+            "obstacle_cells": obstacle_cells,
+            "obstacle_fraction": (
+                obstacle_cells / total_cells if total_cells else 0.0
+            ),
+        }
         self._last_error = None
         self._set_state(STATE_PREPARED)
         info = self.session_info()
@@ -557,6 +573,7 @@ class GuiController:
         self._session = None
         self._initial_temperature = None
         self._initial_mask = None
+        self._session_static = None
         self._set_state(STATE_UNPREPARED)
         if had_session:
             self._notify("session_invalidated", revision=self._revision)
@@ -567,6 +584,7 @@ class GuiController:
         self._session = None
         self._initial_temperature = None
         self._initial_mask = None
+        self._session_static = None
         self._last_error = None
         self.validation_result = None
         self._set_state(STATE_UNPREPARED)
@@ -616,46 +634,130 @@ class GuiController:
         self._set_state(STATE_RUNNING)
         self._notify("simulation_resumed", state=self._state, speed=self._speed)
 
-    def advance_running(self) -> int:
-        """Avanza un bloque de iteraciones solo si el estado es ``En ejecución``.
+    def compute_advance_block(
+        self,
+        max_iterations: int | None = None,
+        *,
+        time_budget_s: float | None = None,
+    ) -> dict[str, Any]:
+        """Ejecuta un bloque de pasos sin notificar ni cambiar el estado.
 
-        Retorna el numero de iteraciones realmente avanzadas. En pausa retorna
-        ``0`` sin tocar la sesion. Respeta los criterios de finalizacion de
-        ``SimulationSession`` (horizonte, homogenizacion/rango si estan activos).
+        Se utiliza tanto en el avance sincrono como en un hilo de trabajo
+        opcional para matrices grandes. Respeta ``time_budget_s`` entre pasos
+        para no monopolizar el hilo de interfaz. No modifica la fisica ni
+        omite registros de I3: cada paso se ejecuta con ``session.step(1)``.
         """
-        if self._state != STATE_RUNNING or self._session is None:
-            return 0
         session = self._session
+        if session is None:
+            return {
+                "advanced": 0,
+                "finished": False,
+                "finish_reason": None,
+                "iteration": 0,
+                "time": 0.0,
+                "error": "No hay ninguna sesion preparada.",
+            }
+        target = (
+            self.iterations_per_tick(self._speed)
+            if max_iterations is None
+            else max(0, int(max_iterations))
+        )
         before = session.get_iteration()
-        block = self.iterations_per_tick(self._speed)
+        start = time.perf_counter()
+        advanced = 0
         try:
-            session.step(block)
+            while advanced < target and not session.is_finished:
+                session.step(1)
+                advanced = int(session.get_iteration() - before)
+                if (
+                    time_budget_s is not None
+                    and time_budget_s >= 0.0
+                    and (time.perf_counter() - start) >= time_budget_s
+                ):
+                    break
         except Exception as exc:  # noqa: BLE001 - se informa en la GUI
-            error = f"Error durante la ejecucion de la simulacion: {exc}"
-            self._set_error(error)
-            self._notify("simulation_error", error=error, state=self._state)
-            return 0
-        advanced = int(session.get_iteration() - before)
-        if session.is_finished:
-            reason = session.get_finish_reason()
+            return {
+                "advanced": int(session.get_iteration() - before),
+                "finished": bool(session.is_finished),
+                "finish_reason": session.get_finish_reason(),
+                "iteration": int(session.get_iteration()),
+                "time": float(session.get_time()),
+                "error": str(exc),
+            }
+        return {
+            "advanced": int(session.get_iteration() - before),
+            "finished": bool(session.is_finished),
+            "finish_reason": session.get_finish_reason(),
+            "iteration": int(session.get_iteration()),
+            "time": float(session.get_time()),
+            "error": None,
+        }
+
+    def complete_async_advance(self, result: Mapping[str, Any]) -> int:
+        """Aplica en el hilo principal el resultado de un bloque asincrono."""
+        error = result.get("error")
+        if error:
+            message = f"Error durante la ejecucion de la simulacion: {error}"
+            self._set_error(message)
+            self._notify("simulation_error", error=message, state=self._state)
+            return int(result.get("advanced", 0))
+        advanced = int(result.get("advanced", 0))
+        if self._session is None:
+            return advanced
+        finished = bool(result.get("finished", False))
+        if self._state == STATE_RUNNING:
+            if finished:
+                reason = result.get("finish_reason") or self._session.get_finish_reason()
+                self._set_state(STATE_FINISHED)
+                self._notify(
+                    "simulation_finished",
+                    state=self._state,
+                    advanced=advanced,
+                    finish_reason=reason,
+                    iteration=int(result.get("iteration", self._session.get_iteration())),
+                    time=float(result.get("time", self._session.get_time())),
+                )
+            elif advanced > 0:
+                self._notify(
+                    "simulation_advanced",
+                    state=self._state,
+                    advanced=advanced,
+                    iteration=int(result.get("iteration", self._session.get_iteration())),
+                    time=float(result.get("time", self._session.get_time())),
+                )
+        elif finished:
+            reason = result.get("finish_reason") or self._session.get_finish_reason()
             self._set_state(STATE_FINISHED)
             self._notify(
                 "simulation_finished",
                 state=self._state,
                 advanced=advanced,
                 finish_reason=reason,
-                iteration=session.get_iteration(),
-                time=session.get_time(),
-            )
-        elif advanced > 0:
-            self._notify(
-                "simulation_advanced",
-                state=self._state,
-                advanced=advanced,
-                iteration=session.get_iteration(),
-                time=session.get_time(),
+                iteration=int(result.get("iteration", self._session.get_iteration())),
+                time=float(result.get("time", self._session.get_time())),
             )
         return advanced
+
+    def advance_running(
+        self,
+        *,
+        max_iterations: int | None = None,
+        time_budget_s: float | None = None,
+    ) -> int:
+        """Avanza un bloque de iteraciones solo si el estado es ``En ejecución``.
+
+        Retorna el numero de iteraciones realmente avanzadas. En pausa retorna
+        ``0`` sin tocar la sesion. Respeta los criterios de finalizacion de
+        ``SimulationSession`` (horizonte, homogenizacion/rango si estan activos).
+        ``time_budget_s`` permite recortar el bloque para mantener fluida la
+        interfaz en matrices grandes sin cambiar el paso fisico.
+        """
+        if self._state != STATE_RUNNING or self._session is None:
+            return 0
+        result = self.compute_advance_block(
+            max_iterations, time_budget_s=time_budget_s
+        )
+        return self.complete_async_advance(result)
 
     def step_once(self) -> int:
         """Avanza exactamente una iteracion en estado Preparada o Pausada."""
@@ -723,16 +825,20 @@ class GuiController:
         return self._initial_temperature.copy()
 
     def get_current_temperature(self) -> np.ndarray | None:
-        """Copia del campo termico actual de la sesion."""
+        """Copia del campo termico actual de la sesion.
+
+        ``HeatSimulator.get_temperature()`` ya retorna una copia independiente;
+        no se realiza una segunda copia innecesaria.
+        """
         if self._session is None:
             return None
-        return np.array(self._session.get_temperature(), dtype=np.float64, copy=True)
+        return self._session.get_temperature()
 
     def get_obstacle_mask(self) -> np.ndarray | None:
         """Copia de la mascara booleana de obstaculos de la sesion o ``None``."""
         if self._session is None:
             return None
-        return np.array(self._session.get_obstacles(), dtype=bool, copy=True)
+        return self._session.get_obstacles()
 
     # --------------------------------------------------------- metricas/export
     def get_metrics_history(self) -> list[dict[str, Any]]:
@@ -762,6 +868,10 @@ class GuiController:
             "effective_diffusivity": None,
             "effective_diffusivity_r2": None,
             "finish_reason": None,
+            "grid_shape": None,
+            "total_cells": None,
+            "obstacle_cells": None,
+            "obstacle_fraction": None,
         }
         if self._session is None:
             return base
@@ -773,6 +883,7 @@ class GuiController:
         progress = (
             max(0.0, min(1.0, time_value / max_time)) if max_time > 0.0 else 0.0
         )
+        static = self._session_static or {}
         return {
             "prepared": True,
             "state": self._state,
@@ -792,6 +903,10 @@ class GuiController:
             "effective_diffusivity": summary.get("effective_diffusivity"),
             "effective_diffusivity_r2": summary.get("effective_diffusivity_r2"),
             "finish_reason": session.finish_reason,
+            "grid_shape": static.get("grid_shape"),
+            "total_cells": static.get("total_cells"),
+            "obstacle_cells": static.get("obstacle_cells"),
+            "obstacle_fraction": static.get("obstacle_fraction"),
         }
 
     def export_results(

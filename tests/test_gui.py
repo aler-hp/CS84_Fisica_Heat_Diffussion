@@ -726,12 +726,15 @@ def test_window_identifies_provisional_dependencies(window_factory, qapp):
 
 def _short_interactive_config(
     *,
+    shape: tuple[int, int, int] = (5, 6, 7),
     max_time: float = 0.012,
     distribution: str = "none",
     density: float = 0.0,
     seed: int | None = None,
 ) -> dict:
-    config = _short_config()
+    config = set_resolution(get_default_config("baseline"), *shape, dx=0.001)
+    config["run_id"] = "gui_real_short"
+    config["experiment_id"] = "gui_test"
     config["simulation"]["max_time"] = max_time
     config["obstacles"] = {
         "distribution": distribution,
@@ -1149,6 +1152,22 @@ def test_metrics_panel_formats_unavailable_values_and_throttles_graphs(qapp):
 
     panel.update_metrics(updated, history=history, force=True)
     assert panel.graph_update_count == 2
+    full_redraws_after_scale = panel.graph_full_redraw_count
+
+    # Nuevos puntos dentro de la misma escala usan blitting (sin redibujado total).
+    for offset in range(1, 4):
+        next_snapshot = dict(updated)
+        next_snapshot["time"] = 1.0 + offset * 0.1
+        next_history = history + [
+            {
+                "time": 1.0 + offset * 0.1,
+                "temperature_variance": 3.0,
+                "thermal_gradient": 1.5,
+            }
+        ]
+        panel.update_metrics(next_snapshot, history=next_history, force=True)
+    assert panel.graph_update_count == 5
+    assert panel.graph_full_redraw_count == full_redraws_after_scale
 
     # Valores faltantes no se representan como cero.
     panel.clear()
@@ -1160,6 +1179,192 @@ def test_metrics_panel_formats_unavailable_values_and_throttles_graphs(qapp):
     assert panel.homogenization_time_label.text() == "—"
     assert panel.effective_diffusivity_label.text() == "No disponible"
     assert panel.history_length == 0
+
+
+def test_metrics_panel_can_be_collapsed_and_restored(window_factory, qapp):
+    controller = GuiController(config=_short_interactive_config(max_time=0.010))
+    window = window_factory(controller=controller)
+    window.show()
+    qapp.processEvents()
+    window.prepare_simulation()
+    qapp.processEvents()
+
+    assert window.metrics_visible is True
+    assert window.metrics_scroll.isHidden() is False
+    assert window.action_toggle_metrics.isChecked() is True
+    if window.visualization_panel is not None:
+        assert window.visualization_panel.controls.metrics_button.isChecked() is True
+        window.visualization_panel.controls.metrics_button.click()
+        qapp.processEvents()
+        assert window.metrics_visible is False
+        assert window.metrics_scroll.isHidden() is True
+        assert window.action_toggle_metrics.isChecked() is False
+        assert window.visualization_panel.controls.metrics_button.isChecked() is False
+        assert controller.session is not None
+
+        window.action_toggle_metrics.setChecked(True)
+        qapp.processEvents()
+        assert window.metrics_visible is True
+        assert window.metrics_scroll.isHidden() is False
+        assert window.visualization_panel.controls.metrics_button.isChecked() is True
+
+    window.set_metrics_visible(False)
+    qapp.processEvents()
+    assert window.metrics_visible is False
+    window.set_metrics_visible(True)
+    qapp.processEvents()
+    assert window.metrics_visible is True
+
+
+def test_large_grid_warnings_do_not_block_configuration(window_factory, qapp):
+    window = window_factory()
+    window.show()
+    qapp.processEvents()
+    window.controller.set_grid(50, 50, 50)
+    qapp.processEvents()
+    info = window.config_panel.grid_info_label.text()
+    assert "125000" in info
+    assert "Malla grande" in info
+
+    window.controller.set_grid(100, 100, 100)
+    qapp.processEvents()
+    info = window.config_panel.grid_info_label.text()
+    assert "1000000" in info
+    assert "Malla muy grande" in info
+    # Solo es una advertencia: la configuracion sigue siendo editable/valida.
+    assert window.config_panel.is_editable is True
+    assert window.controller.config["domain"]["grid_shape"] == [100, 100, 100]
+
+
+def test_async_worker_path_handles_pause_reset_and_close(window_factory, qapp):
+    import time
+
+    config = _short_interactive_config(
+        shape=(5, 6, 7), max_time=0.050, distribution="random", density=0.10, seed=5
+    )
+    controller = GuiController(config=config)
+    window = window_factory(
+        controller=controller,
+        compute_interval_ms=5,
+        render_interval_ms=5,
+        compute_time_budget_s=0.001,
+        async_cell_threshold=1,
+    )
+    window.show()
+    qapp.processEvents()
+    window.prepare_simulation()
+    qapp.processEvents()
+    session = controller.session
+    original_step = session.step
+
+    def slow_step(n: int = 1):
+        time.sleep(0.04)
+        return original_step(n)
+
+    session.step = slow_step  # type: ignore[method-assign]
+    window.simulation_panel.start_button.click()
+    assert _wait_until(lambda: window.async_blocks_started >= 1, 2000)
+    assert controller.state == "running"
+    window.pause_simulation()
+    assert _wait_until(lambda: controller.state == "paused", 2000)
+    paused_iteration = controller.session.get_iteration()
+    paused_time = controller.session.get_time()
+    _wait_until(lambda: False, timeout_ms=150)
+    assert controller.session.get_iteration() == paused_iteration
+    assert controller.session.get_time() == pytest.approx(paused_time)
+    assert window._advance_thread is None
+
+    window.reset_simulation()
+    qapp.processEvents()
+    assert controller.state == "prepared"
+    assert controller.session.get_iteration() == 0
+    assert controller.session.get_time() == pytest.approx(0.0)
+    session.step = original_step  # type: ignore[method-assign]
+
+
+def test_close_during_running_stops_timers_and_releases_resources(
+    window_factory, qapp
+):
+    import time
+
+    controller = GuiController(
+        config=_short_interactive_config(max_time=0.050)
+    )
+    window = window_factory(
+        controller=controller,
+        compute_interval_ms=10,
+        render_interval_ms=10,
+    )
+    window.show()
+    qapp.processEvents()
+    window.prepare_simulation()
+    qapp.processEvents()
+    window.simulation_panel.start_button.click()
+    assert _wait_until(
+        lambda: controller.session is not None
+        and controller.session.get_iteration() >= 1,
+        2000,
+    )
+    window.close()
+    qapp.processEvents()
+    assert window._compute_timer.isActive() is False
+    assert window._render_timer.isActive() is False
+    assert window._listener not in controller._listeners
+    if window.visualization_panel is not None:
+        assert window.visualization_panel.viewer.is_initialized is False
+    assert window.metrics_panel.time_label.text() == "—"
+
+
+def test_repeated_prepare_reset_discard_does_not_accumulate(
+    window_factory, qapp
+):
+    config = _short_interactive_config(
+        shape=(5, 6, 7), max_time=0.010, distribution="ordered", density=0.15
+    )
+    controller = GuiController(config=config)
+    window = window_factory(
+        controller=controller,
+        compute_interval_ms=10,
+        render_interval_ms=10,
+        graph_interval_s=0.0,
+    )
+    window.show()
+    qapp.processEvents()
+    actor_counts: list[int] = []
+    for _ in range(3):
+        prepared = window.prepare_simulation()
+        qapp.processEvents()
+        assert prepared["ok"] is True
+        assert len(controller._listeners) == 1
+        if window.visualization_panel is not None:
+            viewer = window.visualization_panel.viewer
+            actor_counts.append(len(viewer.plotter.renderer.actors))
+            assert len(list(viewer.plotter.scalar_bars.keys())) == 1
+            assert len(viewer.plotter.renderer.actors) <= 5
+        window.step_simulation()
+        qapp.processEvents()
+        window.reset_simulation()
+        qapp.processEvents()
+        assert controller.state == "prepared"
+        assert controller.session.get_iteration() == 0
+        assert len(controller.get_metrics_history()) == 1
+        window.discard_session()
+        qapp.processEvents()
+        assert controller.state == "unprepared"
+        assert controller.session is None
+        if window.visualization_panel is not None:
+            assert window.visualization_panel.viewer.is_initialized is False
+        assert window.metrics_panel.time_label.text() == "—"
+    if actor_counts:
+        assert max(actor_counts) == min(actor_counts)
+
+    # Cambios repetidos de configuracion no dejan sesiones ni errores residuals.
+    for distribution in ("random", "ordered", "grouped", "none"):
+        controller.set_distribution(distribution)
+        qapp.processEvents()
+        assert controller.state == "unprepared"
+        assert controller.session is None
+    assert controller.config["obstacles"]["distribution"] == "none"
 
 
 def test_gui_launch_message_when_pyside6_missing(monkeypatch, capsys):

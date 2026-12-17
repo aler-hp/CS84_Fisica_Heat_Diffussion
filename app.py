@@ -1,11 +1,12 @@
-"""Punto de entrada de la GUI de configuracion e inicializacion (I4 V0.5).
+"""Punto de entrada de la GUI de simulacion interactiva (I4 V0.9).
 
-Uso local (tras instalar el proyecto con ``pip install -e .``)::
+Uso local (tras instalar el proyecto con ``pip install -e ".[gui]"``)::
 
     python app.py
 
-La interfaz grafica requiere el extra opcional ``gui`` (PySide6). La
-ejecucion experimental desde terminal no depende de PySide6.
+La interfaz grafica requiere el extra opcional ``gui`` (PySide6 + PyVista +
+PyVistaQt). La ejecucion experimental desde terminal no depende de dichas
+bibliotecas.
 """
 
 from experimentation.gui import launch

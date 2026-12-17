@@ -407,6 +407,57 @@ def test_controller_enters_error_state_on_invalid_prepare_and_runtime_failure():
         runtime.session.step = original_step  # type: ignore[method-assign]
 
 
+def test_time_budgeted_block_and_async_completion_paths():
+    controller = GuiController(config=_short_config(max_time=0.050))
+    controller.prepare_session()
+    blocked = controller.compute_advance_block(10, time_budget_s=0.0)
+    assert blocked["advanced"] == 1
+    assert blocked["error"] is None
+    assert controller.session.get_iteration() == 1
+    # complete_async_advance aplica el resultado y notifica como en ejecucion.
+    controller.start()
+    events: list[str] = []
+    controller.add_listener(lambda event, _payload: events.append(event))
+    advanced = controller.complete_async_advance(
+        {
+            "advanced": 2,
+            "finished": False,
+            "finish_reason": None,
+            "iteration": 3,
+            "time": 0.003,
+            "error": None,
+        }
+    )
+    assert advanced == 2
+    assert "simulation_advanced" in events
+    assert controller.state == STATE_RUNNING
+
+    controller.session.step = lambda *_args, **_kwargs: (_ for _ in ()).throw(
+        RuntimeError("fallo de hilo")
+    )  # type: ignore[method-assign]
+    failed = controller.compute_advance_block(1, time_budget_s=None)
+    assert failed["error"] is not None
+    controller.complete_async_advance(failed)
+    assert controller.state == STATE_ERROR
+    assert "fallo de hilo" in (controller.last_error or "")
+
+
+def test_temperature_getter_returns_independent_copy_and_static_info():
+    controller = GuiController(config=_short_config(max_time=0.010))
+    controller.prepare_session()
+    temperature = controller.get_current_temperature()
+    assert temperature is not None
+    before = controller.get_current_temperature()
+    temperature[:] = -5.0
+    after = controller.get_current_temperature()
+    np.testing.assert_array_equal(before, after)
+    snapshot = controller.metrics_snapshot()
+    assert snapshot["grid_shape"] == (5, 6, 7)
+    assert snapshot["total_cells"] == 5 * 6 * 7
+    assert snapshot["obstacle_cells"] == 0
+    assert snapshot["obstacle_fraction"] == 0.0
+
+
 def test_export_only_finished_and_marks_interactive_without_overwriting(tmp_path):
     controller = GuiController(
         config=_short_config(

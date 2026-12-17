@@ -1,4 +1,4 @@
-"""GUI interactiva de configuracion y visualizacion 3D (I4 V0.6).
+"""GUI interactiva de simulacion y visualizacion 3D (I4 V0.9).
 
 PySide6, PyVista y PyVistaQt son dependencias opcionales: importar este
 paquete o ``experimentation`` no las requiere. ``launch`` importa la interfaz

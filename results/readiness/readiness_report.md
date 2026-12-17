@@ -2,8 +2,8 @@
 
 - **Decision global**: **READY**
 - **Modo**: `official`
-- **Generado**: `2026-12-17T00:44:59.796769+00:00`
-- **Version de codigo**: `9d812911eeb6` (dirty=True)
+- **Generado**: `2026-12-17T02:55:17.278572+00:00`
+- **Version de codigo**: `eb22f2f6ee37` (dirty=True)
 
 ## Resumen
 
@@ -71,6 +71,6 @@
 | `files.snapshots_correspondence` | integridad_archivos | Correspondencia e integridad de snapshots NPZ con configuracion y ejecucion | **PASS** | si | I4 | 7 snapshots verificados; baseline: snapshots=41 shape=(25, 25, 25) |
 | `files.columns_units_i5` | integridad_archivos | Columnas, unidades y tipos compatibles con I5; procedencia registrada | **PASS** | si | I4/I5 | summary (7, 22), timeseries (14007, 9), configuraciones=7; I5 load_results OK; units=21; metadata origins={'simulation': 'real', 'metrics': 'real', 'validation': 'real'}; uses_provisional=False. |
 | `files.baseline_reference` | integridad_archivos | Comparacion del caso base con reference_field de la segunda entrega | **PASS** | si | I1/I2/I3/I4 | inicial exportado mean/var/grad=(20.48, 28.5696, 200); referencia=(20.48, 28.5696, 200); coincide=True. Diferencias de registro/finalizacion justificadas: el flujo oficial ejecuta horizonte completo max_time=2 s con stop_on_homogenization=false y registra cada paso/snapshot cada 50, mientras que la segunda entrega detenia por rango<0.5 C y no registraba todas las iteraciones. |
-| `files.storage_output` | integridad_archivos | Espacio de almacenamiento suficiente y directorio de salida accesible | **PASS** | si | I4 | output_dir=C:\Users\Alexander\Desktop\Code\Fisica\heat_difussion_modular\results\official; ancestro=C:\Users\Alexander\Desktop\Code\Fisica\heat_difussion_modular\results; accesible=True; libre=63101.1 MiB; requerido_estimado=529.9 MiB. |
-| `files.code_version` | integridad_archivos | Identificacion de la version del codigo utilizado | **WARNING** | no | I4 | commit=9d812911eeb6817272976170431b5eebd4918797; dirty=True; archivos_cambiados=5. |
+| `files.storage_output` | integridad_archivos | Espacio de almacenamiento suficiente y directorio de salida accesible | **PASS** | si | I4 | output_dir=C:\Users\Alexander\Desktop\Code\Fisica\heat_difussion_modular\results\official; ancestro=C:\Users\Alexander\Desktop\Code\Fisica\heat_difussion_modular\results; accesible=True; libre=61484.4 MiB; requerido_estimado=529.9 MiB. |
+| `files.code_version` | integridad_archivos | Identificacion de la version del codigo utilizado | **WARNING** | no | I4 | commit=eb22f2f6ee37ec1430f84338b4ae97818155da02; dirty=True; archivos_cambiados=23. |
 

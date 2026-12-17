@@ -201,3 +201,22 @@ resultados) y la complejidad del ejecutor.
   modelo físico real.
 - No se ejecutaron las 45 simulaciones científicas definitivas; solo el lote
   piloto de 7 configuraciones × 3 repeticiones.
+
+## Benchmark de la GUI interactiva (I4 V0.8)
+
+`benchmarks/benchmark_gui.py` mide por separado la preparación de la GUI, un
+paso científico de `SimulationSession` (I1+I3), la copia de temperatura, el
+ciclo de renderizado, la construcción de la escena, la memoria RSS y la
+actualización de gráficas con 2000 puntos. Las mediciones se guardan en la
+carpeta independiente `results/gui_benchmarks/` (ver su `README.md`):
+
+```bash
+# Medición base sin la matriz de estrés
+python benchmarks/benchmark_gui.py --label before
+
+# Medición completa incluyendo 100x100x100 (prueba de estrés opcional)
+python benchmarks/benchmark_gui.py --label after --include-stress
+```
+
+El benchmark se ejecuta en modo offscreen; no modifica resultados científicos
+ni ejecuta las 45 simulaciones oficiales.

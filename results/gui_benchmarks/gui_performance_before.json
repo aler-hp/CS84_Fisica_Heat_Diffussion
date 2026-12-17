@@ -1,0 +1,201 @@
+{
+  "label": "before",
+  "generated_at": "2026-12-17T02:26:01.826642+00:00",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.15.2 (tags/v3.15.2:5e58eaa, Oct 25 2026, 17:27:03) [MSC v.1951 64 bit (AMD64)]",
+    "process": "Intel64 Family 6 Model 158 Stepping 9, GenuineIntel",
+    "offscreen": true,
+    "qt_platform": "offscreen"
+  },
+  "notes": "Mediciones offscreen de la GUI. scientific_step_ms mide un paso de SimulationSession (I1+I3) sin renderizado; render_cycle_ms mide copia de temperatura + actualizacion del visor + metricas + estado. Los tiempos OpenGL reales pueden variar con la pantalla.",
+  "matrices": [
+    {
+      "name": "25x25x25",
+      "distribution": "none",
+      "shape": [
+        25,
+        25,
+        25
+      ],
+      "cells": 15625,
+      "window_creation_ms": 693.2439000229351,
+      "prepare_gui_ms": 147.69050001632422,
+      "scientific_step_ms": 1.0596399893984199,
+      "advance_block_ms": 3.73659998876974,
+      "advance_block_iterations": 4,
+      "temperature_fetch_ms": 0.03376001259312034,
+      "metrics_snapshot_ms": 0.11226000497117639,
+      "render_cycle_ms": 25.207500020042062,
+      "viewer_scene_ms": null,
+      "temperature_updates": 7,
+      "memory_before_mb": 150.72265625,
+      "memory_after_prepare_mb": 246.453125,
+      "memory_after_work_mb": 249.4296875,
+      "peak_rss_mb": 249.43359375,
+      "field_cells": 15625,
+      "obstacle_cells": 0
+    },
+    {
+      "name": "50x50x50",
+      "distribution": "none",
+      "shape": [
+        50,
+        50,
+        50
+      ],
+      "cells": 125000,
+      "window_creation_ms": 162.77590004028752,
+      "prepare_gui_ms": 185.9959999565035,
+      "scientific_step_ms": 15.040520019829273,
+      "advance_block_ms": 58.895900030620396,
+      "advance_block_iterations": 4,
+      "temperature_fetch_ms": 0.33611999824643135,
+      "metrics_snapshot_ms": 0.19240000983700156,
+      "render_cycle_ms": 46.78123998455703,
+      "viewer_scene_ms": null,
+      "temperature_updates": 7,
+      "memory_before_mb": 236.0078125,
+      "memory_after_prepare_mb": 276.6875,
+      "memory_after_work_mb": 278.01171875,
+      "peak_rss_mb": 290.4921875,
+      "field_cells": 125000,
+      "obstacle_cells": 0
+    },
+    {
+      "name": "25x50x25",
+      "distribution": "none",
+      "shape": [
+        25,
+        50,
+        25
+      ],
+      "cells": 31250,
+      "window_creation_ms": 190.763299993705,
+      "prepare_gui_ms": 181.3990999944508,
+      "scientific_step_ms": 2.197379991412163,
+      "advance_block_ms": 6.952800031285733,
+      "advance_block_iterations": 4,
+      "temperature_fetch_ms": 0.046620017383247614,
+      "metrics_snapshot_ms": 0.15309997834265232,
+      "render_cycle_ms": 51.67354000732303,
+      "viewer_scene_ms": null,
+      "temperature_updates": 7,
+      "memory_before_mb": 264.31640625,
+      "memory_after_prepare_mb": 287.27734375,
+      "memory_after_work_mb": 291.85546875,
+      "peak_rss_mb": 291.859375,
+      "field_cells": 31250,
+      "obstacle_cells": 0
+    },
+    {
+      "name": "100x100x100",
+      "distribution": "none",
+      "shape": [
+        100,
+        100,
+        100
+      ],
+      "cells": 1000000,
+      "window_creation_ms": 196.4532999554649,
+      "prepare_gui_ms": 655.3240000503138,
+      "scientific_step_ms": 206.00465999450535,
+      "advance_block_ms": 720.3441999736242,
+      "advance_block_iterations": 4,
+      "temperature_fetch_ms": 5.816400004550815,
+      "metrics_snapshot_ms": 0.23286001523956656,
+      "render_cycle_ms": 91.74962000688538,
+      "viewer_scene_ms": null,
+      "temperature_updates": 7,
+      "memory_before_mb": 280.21875,
+      "memory_after_prepare_mb": 451.8046875,
+      "memory_after_work_mb": 461.08984375,
+      "peak_rss_mb": 560.29296875,
+      "field_cells": 1000000,
+      "obstacle_cells": 0
+    }
+  ],
+  "obstacle_distributions_25": [
+    {
+      "name": "25x25x25_random",
+      "distribution": "random",
+      "shape": [
+        25,
+        25,
+        25
+      ],
+      "cells": 15625,
+      "window_creation_ms": 211.83320001000538,
+      "prepare_gui_ms": 184.12130000069737,
+      "scientific_step_ms": 1.7029199982061982,
+      "advance_block_ms": 9.978699963539839,
+      "advance_block_iterations": 4,
+      "temperature_fetch_ms": 0.0316666749616464,
+      "metrics_snapshot_ms": 0.14086665275196233,
+      "render_cycle_ms": 101.99473334553961,
+      "viewer_scene_ms": null,
+      "temperature_updates": 5,
+      "memory_before_mb": 447.01953125,
+      "memory_after_prepare_mb": 462.6328125,
+      "memory_after_work_mb": 464.9140625,
+      "peak_rss_mb": 560.29296875,
+      "field_cells": 14063,
+      "obstacle_cells": 1562
+    },
+    {
+      "name": "25x25x25_ordered",
+      "distribution": "ordered",
+      "shape": [
+        25,
+        25,
+        25
+      ],
+      "cells": 15625,
+      "window_creation_ms": 180.52170000737533,
+      "prepare_gui_ms": 154.23619997454807,
+      "scientific_step_ms": 1.3688200036995113,
+      "advance_block_ms": 6.84639997780323,
+      "advance_block_iterations": 4,
+      "temperature_fetch_ms": 0.021566675665477913,
+      "metrics_snapshot_ms": 0.10976666817441583,
+      "render_cycle_ms": 90.4427000011007,
+      "viewer_scene_ms": null,
+      "temperature_updates": 5,
+      "memory_before_mb": 458.62890625,
+      "memory_after_prepare_mb": 472.9375,
+      "memory_after_work_mb": 475.2890625,
+      "peak_rss_mb": 560.29296875,
+      "field_cells": 14063,
+      "obstacle_cells": 1562
+    },
+    {
+      "name": "25x25x25_grouped",
+      "distribution": "grouped",
+      "shape": [
+        25,
+        25,
+        25
+      ],
+      "cells": 15625,
+      "window_creation_ms": 176.84549995465204,
+      "prepare_gui_ms": 235.21020001498982,
+      "scientific_step_ms": 2.559199999086559,
+      "advance_block_ms": 6.795799999963492,
+      "advance_block_iterations": 4,
+      "temperature_fetch_ms": 0.048600001415858664,
+      "metrics_snapshot_ms": 0.1937333339204391,
+      "render_cycle_ms": 93.31776665446039,
+      "viewer_scene_ms": null,
+      "temperature_updates": 5,
+      "memory_before_mb": 475.30078125,
+      "memory_after_prepare_mb": 483.21875,
+      "memory_after_work_mb": 485.671875,
+      "peak_rss_mb": 560.29296875,
+      "field_cells": 14063,
+      "obstacle_cells": 1562
+    }
+  ],
+  "graphs": {
+    "graph_update_2000_points_ms": 313.52986665054533
+  }
+}
