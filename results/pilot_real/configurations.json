@@ -1,0 +1,352 @@
+[
+  {
+    "schema_version": "1.0",
+    "experiment_id": "baseline",
+    "run_id": "baseline",
+    "domain": {
+      "domain_size": [
+        0.025,
+        0.025,
+        0.025
+      ],
+      "grid_shape": [
+        25,
+        25,
+        25
+      ]
+    },
+    "physics": {
+      "material": "copper",
+      "diffusivity": 0.00011625,
+      "boundary_condition": "adiabatic"
+    },
+    "simulation": {
+      "dt": 0.001,
+      "max_time": 2.0,
+      "stop_on_homogenization": false
+    },
+    "initial_conditions": {
+      "type": "central_hot_region",
+      "ambient_temperature": 20.0,
+      "hot_temperature": 80.0,
+      "hot_region_size": [
+        0.005,
+        0.005,
+        0.005
+      ]
+    },
+    "obstacles": {
+      "distribution": "none",
+      "density": 0.0,
+      "seed": null,
+      "protect_hot_region": true
+    },
+    "evaluation": {
+      "homogenization_threshold": 0.01,
+      "temperature_range_threshold": 0.5,
+      "metric_interval_steps": 1,
+      "snapshot_interval_steps": 50,
+      "effective_diffusivity_fit_window": null
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "experiment_id": "factorial",
+    "run_id": "random_05_seed42",
+    "domain": {
+      "domain_size": [
+        0.025,
+        0.025,
+        0.025
+      ],
+      "grid_shape": [
+        25,
+        25,
+        25
+      ]
+    },
+    "physics": {
+      "material": "copper",
+      "diffusivity": 0.00011625,
+      "boundary_condition": "adiabatic"
+    },
+    "simulation": {
+      "dt": 0.001,
+      "max_time": 2.0,
+      "stop_on_homogenization": false
+    },
+    "initial_conditions": {
+      "type": "central_hot_region",
+      "ambient_temperature": 20.0,
+      "hot_temperature": 80.0,
+      "hot_region_size": [
+        0.005,
+        0.005,
+        0.005
+      ]
+    },
+    "obstacles": {
+      "distribution": "random",
+      "density": 0.05,
+      "seed": 42,
+      "protect_hot_region": true
+    },
+    "evaluation": {
+      "homogenization_threshold": 0.01,
+      "temperature_range_threshold": 0.5,
+      "metric_interval_steps": 1,
+      "snapshot_interval_steps": 50,
+      "effective_diffusivity_fit_window": null
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "experiment_id": "factorial",
+    "run_id": "random_30_seed42",
+    "domain": {
+      "domain_size": [
+        0.025,
+        0.025,
+        0.025
+      ],
+      "grid_shape": [
+        25,
+        25,
+        25
+      ]
+    },
+    "physics": {
+      "material": "copper",
+      "diffusivity": 0.00011625,
+      "boundary_condition": "adiabatic"
+    },
+    "simulation": {
+      "dt": 0.001,
+      "max_time": 2.0,
+      "stop_on_homogenization": false
+    },
+    "initial_conditions": {
+      "type": "central_hot_region",
+      "ambient_temperature": 20.0,
+      "hot_temperature": 80.0,
+      "hot_region_size": [
+        0.005,
+        0.005,
+        0.005
+      ]
+    },
+    "obstacles": {
+      "distribution": "random",
+      "density": 0.3,
+      "seed": 42,
+      "protect_hot_region": true
+    },
+    "evaluation": {
+      "homogenization_threshold": 0.01,
+      "temperature_range_threshold": 0.5,
+      "metric_interval_steps": 1,
+      "snapshot_interval_steps": 50,
+      "effective_diffusivity_fit_window": null
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "experiment_id": "factorial",
+    "run_id": "ordered_05",
+    "domain": {
+      "domain_size": [
+        0.025,
+        0.025,
+        0.025
+      ],
+      "grid_shape": [
+        25,
+        25,
+        25
+      ]
+    },
+    "physics": {
+      "material": "copper",
+      "diffusivity": 0.00011625,
+      "boundary_condition": "adiabatic"
+    },
+    "simulation": {
+      "dt": 0.001,
+      "max_time": 2.0,
+      "stop_on_homogenization": false
+    },
+    "initial_conditions": {
+      "type": "central_hot_region",
+      "ambient_temperature": 20.0,
+      "hot_temperature": 80.0,
+      "hot_region_size": [
+        0.005,
+        0.005,
+        0.005
+      ]
+    },
+    "obstacles": {
+      "distribution": "ordered",
+      "density": 0.05,
+      "seed": null,
+      "protect_hot_region": true
+    },
+    "evaluation": {
+      "homogenization_threshold": 0.01,
+      "temperature_range_threshold": 0.5,
+      "metric_interval_steps": 1,
+      "snapshot_interval_steps": 50,
+      "effective_diffusivity_fit_window": null
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "experiment_id": "factorial",
+    "run_id": "ordered_30",
+    "domain": {
+      "domain_size": [
+        0.025,
+        0.025,
+        0.025
+      ],
+      "grid_shape": [
+        25,
+        25,
+        25
+      ]
+    },
+    "physics": {
+      "material": "copper",
+      "diffusivity": 0.00011625,
+      "boundary_condition": "adiabatic"
+    },
+    "simulation": {
+      "dt": 0.001,
+      "max_time": 2.0,
+      "stop_on_homogenization": false
+    },
+    "initial_conditions": {
+      "type": "central_hot_region",
+      "ambient_temperature": 20.0,
+      "hot_temperature": 80.0,
+      "hot_region_size": [
+        0.005,
+        0.005,
+        0.005
+      ]
+    },
+    "obstacles": {
+      "distribution": "ordered",
+      "density": 0.3,
+      "seed": null,
+      "protect_hot_region": true
+    },
+    "evaluation": {
+      "homogenization_threshold": 0.01,
+      "temperature_range_threshold": 0.5,
+      "metric_interval_steps": 1,
+      "snapshot_interval_steps": 50,
+      "effective_diffusivity_fit_window": null
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "experiment_id": "factorial",
+    "run_id": "grouped_05_seed42",
+    "domain": {
+      "domain_size": [
+        0.025,
+        0.025,
+        0.025
+      ],
+      "grid_shape": [
+        25,
+        25,
+        25
+      ]
+    },
+    "physics": {
+      "material": "copper",
+      "diffusivity": 0.00011625,
+      "boundary_condition": "adiabatic"
+    },
+    "simulation": {
+      "dt": 0.001,
+      "max_time": 2.0,
+      "stop_on_homogenization": false
+    },
+    "initial_conditions": {
+      "type": "central_hot_region",
+      "ambient_temperature": 20.0,
+      "hot_temperature": 80.0,
+      "hot_region_size": [
+        0.005,
+        0.005,
+        0.005
+      ]
+    },
+    "obstacles": {
+      "distribution": "grouped",
+      "density": 0.05,
+      "seed": 42,
+      "protect_hot_region": true
+    },
+    "evaluation": {
+      "homogenization_threshold": 0.01,
+      "temperature_range_threshold": 0.5,
+      "metric_interval_steps": 1,
+      "snapshot_interval_steps": 50,
+      "effective_diffusivity_fit_window": null
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "experiment_id": "factorial",
+    "run_id": "grouped_30_seed42",
+    "domain": {
+      "domain_size": [
+        0.025,
+        0.025,
+        0.025
+      ],
+      "grid_shape": [
+        25,
+        25,
+        25
+      ]
+    },
+    "physics": {
+      "material": "copper",
+      "diffusivity": 0.00011625,
+      "boundary_condition": "adiabatic"
+    },
+    "simulation": {
+      "dt": 0.001,
+      "max_time": 2.0,
+      "stop_on_homogenization": false
+    },
+    "initial_conditions": {
+      "type": "central_hot_region",
+      "ambient_temperature": 20.0,
+      "hot_temperature": 80.0,
+      "hot_region_size": [
+        0.005,
+        0.005,
+        0.005
+      ]
+    },
+    "obstacles": {
+      "distribution": "grouped",
+      "density": 0.3,
+      "seed": 42,
+      "protect_hot_region": true
+    },
+    "evaluation": {
+      "homogenization_threshold": 0.01,
+      "temperature_range_threshold": 0.5,
+      "metric_interval_steps": 1,
+      "snapshot_interval_steps": 50,
+      "effective_diffusivity_fit_window": null
+    }
+  }
+]

@@ -228,13 +228,17 @@ Estado: implementado por I3 (todas las funciones espaciales/temporales y
 
 ## 5. I4 — Experimentación (`experimentation`)
 
-### `expand_experiment_plan(plan) -> list[dict]` (`runner.py`) — implementado
+### `expand_experiment_plan(plan) -> list[dict]` (`configuration.py`, reexportado por `runner.py`) — implementado
 
 Entrada: plan maestro (`base` + `design`, ver `configs/experiment_plan.json`).
-Salida: lista ordenada de configuraciones individuales. Para el plan maestro:
-45 configuraciones, 45 `run_id` únicos, 13 escenarios. Lanza `ValueError` ante
-planes inconsistentes (repeticiones vs semillas, distribución desconocida,
-`run_id` duplicados).
+Salida: lista ordenada de configuraciones individuales independientes. Para el
+plan maestro: 45 configuraciones, 45 `run_id` únicos, 13 escenarios
+(`baseline` sin obstáculos; `random` 20 = 5 semillas 42–46 × 4 densidades;
+`ordered` 4 determinista sin semilla; `grouped` 20 = 5 semillas × 4). Admite
+planes reducidos o personalizados (`baseline.enabled`, `densities`,
+`distributions` con `repetitions`/`seeds`). Lanza `ValueError` ante planes
+inconsistentes (repeticiones vs semillas, distribución desconocida, `run_id`
+duplicados).
 
 ### Configuración, dependencias y sesión (`configuration.py`, `dependencies.py`, `session.py`) — I4 V0.1
 
@@ -298,23 +302,46 @@ planes inconsistentes (repeticiones vs semillas, distribución desconocida,
   `fixtures/`. Si se omiten, se usan los componentes reales. Nunca se importan
   mocks silenciosamente ni se sustituyen errores de ejecución.
 
-### `run_experiment_batch(plan, dependencies=None, *, simulator_cls=None, tracker_cls=None, validate_fn=None) -> list[dict]` — implementado
+### `run_experiment_batch(plan, dependencies=None, *, simulator_cls=None, tracker_cls=None, validate_fn=None, progress_callback=None, verbose=True) -> list[dict]` — implementado
 
-Acepta un plan maestro (lo expande) o una lista de configuraciones. Ejecuta
-`run_experiment` para cada una y retorna la lista de resultados en orden.
+Acepta un plan maestro (lo expande con `expand_experiment_plan`) o una lista de
+configuraciones. Resuelve dependencias una vez, ejecuta secuencialmente
+`run_experiment` para cada una y retorna la lista de resultados independientes
+en orden. Un fallo individual queda en `summary["status"] == "failed"` y
+`error` sin interrumpir el lote. `verbose=True` imprime procedencia y progreso;
+`progress_callback(event)` recibe tras cada ejecución un diccionario con
+`index`, `zero_based_index`, `total`, `run_id`, `status`, `completed`, `failed`,
+`result`, `error`, `elapsed` y `dependencies` (`describe()`). Sin paralelismo
+ni dependencias gráficas.
 
-### `export_results(results, output_dir, origin="experimental", metadata=None) -> dict[str, Path]` (`exporter.py`) — implementado
+### `export_results(results, output_dir, origin="experimental", metadata=None, *, overwrite=False, dependency_info=None, dependencies=None) -> dict[str, Path]` (`exporter.py`) — implementado
 
 - `results`: un resultado o lista de resultados.
 - `output_dir`: directorio de salida (se crea).
 - `origin`: `"experimental"` o `"synthetic"` (se registra en `metadata.json`).
 - `metadata`: campos adicionales opcionales para `metadata.json`.
+- `overwrite`: `False` por defecto; con `False` lanza `FileExistsError` si el
+  directorio ya contiene resultados (`summary.csv`, `timeseries.csv`,
+  `configurations.json`, `metadata.json` o archivos en `snapshots/`).
+- `dependency_info`/`dependencies`: procedencia real/provisional de
+  dependencias (`ExperimentDependencies`, `describe()` o diccionario);
+  `metadata.json` incluye `dependencies`, `uses_provisional` y `all_real`.
 - Escribe `summary.csv`, `timeseries.csv`, `configurations.json`,
-  `metadata.json` y `snapshots/<run_id>.npz` según `contracts/output_spec.md`.
+  `metadata.json` y `snapshots/<run_id>.npz` comprimido con
+  `np.savez_compressed()` según `contracts/output_spec.md`; no modifica los
+  resultados de entrada.
 - Retorna rutas generadas: `summary_csv`, `timeseries_csv`,
   `configurations_json`, `metadata_json`, `snapshots_dir`.
 - Lanza `ValueError` si hay `run_id` duplicados/inseguros, `status` inválido o
   dimensiones de snapshots incompatibles.
+
+`ProgressiveExporter` (`exporter.py`) — implementado: `export_result(result)`
+anexa un resultado (CSV incremental, configuración y NPZ) y `finalize()`
+escribe `configurations.json`/`metadata.json`; soporta bloque `with`. El
+ejecutor `run_experiment` acepta `export_dir`/`output_dir` opcionales y
+`run_experiment_batch` acepta `export_dir`/`output_dir`, `export_origin`,
+`export_metadata`, `progressive_export`, `overwrite_export` y
+`drop_snapshots_after_export`.
 
 ### `plot_temperature_slice(...)` y `animate_temperature(...)` (`visualization.py`)
 
@@ -324,6 +351,25 @@ Plantillas pendientes de I4 (ver docstrings de `src/experimentation/visualizatio
 
 Muestra un mensaje explícito indicando que la GUI es una plantilla pendiente y
 retorna sin abrir ventanas. `app.py` llama a esta función.
+
+### Preflight y CLI (`preflight.py`, `__main__.py`) — I4 V0.4
+
+- `run_preflight(plan=None, *, config=None, dependencies=None, use_mocks=False,
+  mode="official", results_dir=None, output_dir=None) -> dict` verifica
+  funcionalmente I1, I2, I3 e I5, plan/configuración, geometría e
+  inicialización, resultados numéricos e integridad de archivos. Cada
+  comprobación incluye `id`, `category`, `description`, `status`
+  (`PASS`/`WARNING`/`FAIL`/`NOT_CHECKED`), `evidence`, `responsible` y
+  `critical`; el resultado global es `READY` o `NOT_READY`.
+- `write_readiness_report(report, output_dir) -> dict[str, Path]` escribe
+  `readiness_report.json` y `readiness_report.md`;
+  `format_readiness_markdown(report)` y `is_ready(report)` son auxiliares.
+- CLI `python -m experimentation` admite `--plan`, `--config`, `--pilot`,
+  `--output`, `--official`, `--mocks`, `--check-only`, `--report-dir` y
+  `--results-dir`. El modo `--official` rechaza mocks, ejecuta el preflight y
+  bloquea la ejecución si la decisión no es `READY`; el modo desarrollo permite
+  mocks explícitos con exportación `origin="synthetic"` y procedencia
+  provisional identificada.
 
 ## 6. I5 — Análisis (`analysis`)
 

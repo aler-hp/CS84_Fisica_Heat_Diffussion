@@ -1,0 +1,8 @@
+run_id,experiment_id,distribution,density_requested,density_actual,seed,nx,ny,nz,dx,dt,diffusivity,final_time,homogenization_threshold,homogenized,homogenization_time,effective_diffusivity,effective_diffusivity_r2,initial_variance,final_variance,final_gradient,status
+baseline,baseline,none,0,0,,25,25,25,0.001,0.001,0.00011625,2,0.01,true,0.329,,,28.5696,2.23542442120446e-13,6.40866338133132e-05,completed
+random_05_seed42,factorial,random,0.05,0.049984,42,25,25,25,0.001,0.001,0.00011625,2,0.01,true,0.365,,,30.0599966408939,2.92741247021296e-08,0.0105245865994888,completed
+random_30_seed42,factorial,random,0.3,0.300032,42,25,25,25,0.001,0.001,0.00011625,2,0.01,true,0.81,,,40.6744909704996,0.000807656665314296,0.457958467671765,completed
+ordered_05,factorial,ordered,0.05,0.049984,,25,25,25,0.001,0.001,0.00011625,2,0.01,true,0.356,,,30.0599966408939,1.22765912798585e-08,0.00742182908701919,completed
+ordered_30,factorial,ordered,0.3,0.300032,,25,25,25,0.001,0.001,0.00011625,2,0.01,true,0.644,,,40.6744909704996,3.08808624301399e-06,0.093369060838144,completed
+grouped_05_seed42,factorial,grouped,0.05,0.049984,42,25,25,25,0.001,0.001,0.00011625,2,0.01,true,0.365,,,30.0599966408939,1.19798454497025e-07,0.0205827764664168,completed
+grouped_30_seed42,factorial,grouped,0.3,0.300032,42,25,25,25,0.001,0.001,0.00011625,2,0.01,true,0.916,,,40.6744909704996,0.00304299035236887,1.01453832950252,completed

@@ -6,9 +6,11 @@ Configurar y ejecutar simulaciones individuales de difusión térmica usando los
 componentes de I1 (`simulation`), I2 (`validation`) e I3 (`metrics`), exportar
 resultados según `contracts/output_spec.md` y, en etapas posteriores,
 implementar la visualización y la GUI definitiva. Esta entrega corresponde a
-**I4 V0.1**: gestión de configuraciones, dependencias explícitas y ejecución
-individual incremental; no incluye GUI, exportación definitiva nueva ni
-análisis estadístico.
+**I4 V0.1 + V0.2 + V0.3 + V0.4**: gestión de configuraciones, dependencias
+explícitas, ejecución individual incremental, expansión dinámica del plan,
+ejecución secuencial por lotes con progreso, exportación reproducible,
+preflight científico y CLI de terminal; no incluye paralelismo, GUI, análisis
+estadístico nuevo ni ejecuta automáticamente las 45 simulaciones oficiales.
 
 ## Estado de los módulos de los que depende I4
 
@@ -57,26 +59,89 @@ GUI. **La GUI no es necesaria para ejecutar simulaciones individuales.**
    experimental oficial.
 6. Mantener la lógica independiente de cualquier biblioteca gráfica.
 
+## Alcance obligatorio de I4 V0.2
+
+1. `expand_experiment_plan(plan)` en `configuration.py` (reexportado por
+   `runner.py` y el paquete `experimentation`): interpreta dinámicamente el
+   plan, admite planes reducidos/personalizados y genera configuraciones
+   independientes con `run_id` único y reproducible.
+2. `run_experiment_batch(plan, dependencies=None, ...)` en `runner.py`:
+   expande el plan, resuelve dependencias una vez, ejecuta secuencialmente
+   reutilizando `run_experiment`, informa progreso/estado y aísla errores
+   individuales sin interrumpir el lote.
+3. Separación estricta de resultados por ejecución y cumplimiento del contrato
+   de salida; sin paralelismo ni ejecución de las 45 simulaciones físicas
+   definitivas en pruebas.
+
+## Alcance obligatorio de I4 V0.3
+
+1. `exporter.py`: `export_results(results, output_dir, ...)` escribe
+   `summary.csv`, `timeseries.csv`, `configurations.json`, `metadata.json` y
+   `snapshots/<run_id>.npz` comprimido con `np.savez_compressed()`, sin mutar
+   los resultados en memoria.
+2. `metadata.json` registra versión de formato/esquema, unidades, origen y
+   procedencia de dependencias (`dependencies`, `uses_provisional`, `all_real`).
+   Los valores faltantes se escriben como campo vacío en CSV y `null` en JSON,
+   nunca como ceros.
+3. Protección contra sobrescritura accidental: por defecto se lanza
+   `FileExistsError` si el directorio ya contiene resultados; `overwrite=True`
+   debe solicitarse explícitamente.
+4. Exportación progresiva opcional con `ProgressiveExporter` o
+   `run_experiment_batch(..., export_dir=..., progressive_export=True)`, con
+   opción `drop_snapshots_after_export=True` para no retener snapshots en
+   memoria tras escribirlos.
+5. `run_experiment` y `run_experiment_batch` pueden exportar opcionalmente sin
+   dejar de funcionar sin archivos; las simulaciones fallidas se identifican en
+   `summary.csv` (`status=failed`) y no generan snapshot.
+6. Lote piloto exportado en `results/pilot/` y verificado con
+   `analysis.load_results` (I5) sin modificar I5.
+
+## Alcance obligatorio de I4 V0.4
+
+1. `preflight.py`: `run_preflight(...)` verifica funcionalmente I1, I2, I3 e
+   I5, el plan oficial (45 configuraciones / 13 escenarios), estabilidad,
+   geometría e inicialización, resultados numéricos y archivos. Reutiliza
+   `validate_config` y las comprobaciones/métricas existentes sin introducir
+   fórmulas ni tolerancias nuevas. Estados: `PASS`, `WARNING`, `FAIL`,
+   `NOT_CHECKED`; decisión global `READY`/`NOT_READY`.
+2. `__main__.py`: CLI `python -m experimentation` con `--plan`, `--config`,
+   `--pilot`, `--output`, `--official`, `--mocks`, `--check-only`,
+   `--report-dir` y `--results-dir`. El modo oficial exige componentes reales,
+   ejecuta el preflight y bloquea la ejecución si la decisión es `NOT_READY`.
+3. Informes `results/readiness/readiness_report.json` y `.md` con
+   descripción, estado, evidencia y responsable por comprobación.
+4. Lote piloto de integración real en `results/pilot_real/` (7 simulaciones,
+   sin repeticiones de benchmark) y compatibilidad con I5.
+5. Si I2 sigue incompleto (validación analítica, conservación, límites,
+   aislamiento y convergencia), el preflight debe declarar `NOT_READY` y no
+   autorizar las 45 simulaciones oficiales.
+
 ## Arquitectura
 
 ```text
 src/experimentation/
-├── configuration.py   # carga/guardado/modificación y geometría de mallas
+├── configuration.py   # configuración, geometría de mallas y expansión del plan
 ├── dependencies.py    # selección explícita de componentes reales/mocks
 ├── session.py         # SimulationSession incremental y resultados en memoria
-├── runner.py          # expand_experiment_plan, run_experiment, batch
-├── exporter.py        # exportación CSV/JSON/NPZ existente
+├── runner.py          # run_experiment, run_experiment_batch, ejecución/exportación
+├── exporter.py        # exportación CSV/JSON/NPZ y ProgressiveExporter
+├── preflight.py       # verificación de preparación experimental
+├── __main__.py        # CLI python -m experimentation
 ├── visualization.py   # plantillas pendientes
 └── gui.py             # plantilla pendiente
 ```
 
-Pruebas específicas de esta etapa:
+Pruebas específicas:
 
 ```text
 tests/
 ├── test_configuration.py
 ├── test_session.py
-└── test_runner.py
+├── test_runner.py
+├── test_exporter.py
+├── test_preflight.py
+├── test_cli.py
+└── test_integration.py
 ```
 
 ## Interfaces públicas
@@ -96,6 +161,7 @@ set_resolution(config, nx=None, ny=None, nz=None, *, dx=None, grid_shape=None) -
 resize_grid(config, nx, ny, nz, *, dx=None) -> dict
 set_domain_size(config, domain_size, *, grid_shape=None, dx=None) -> dict
 validate_configuration(config, validate_fn=None) -> dict
+expand_experiment_plan(plan) -> list[dict]
 ```
 
 - `update_config` admite rutas con punto (`"simulation.dt"`) y objetos
@@ -106,6 +172,16 @@ validate_configuration(config, validate_fn=None) -> dict
   `domain_size = [0.009, 0.012, 0.015]`.
 - `validate_configuration` delega en `validation.validate_config` (I2) o en el
   validador inyectado; no duplica reglas físicas.
+- `expand_experiment_plan` lee dinámicamente `base` y `design` del plan: no hay
+  45 configuraciones codificadas. Admite `baseline.enabled`, densidades
+  personalizadas, distribuciones con `repetitions`/`seeds` distintos y
+  semillas `null` para `ordered`. Cada configuración es una copia profunda
+  independiente con claves ordenadas según el contrato de entrada.
+  Para el plan oficial genera **45 configuraciones en 13 escenarios**:
+  `baseline` sin obstáculos; `random` 5 semillas (42–46) × 4 densidades = 20;
+  `ordered` determinista sin semilla × 4 = 4; `grouped` 5 semillas (42–46) ×
+  4 = 20. Nombres: `baseline`, `random_<dd>_seed<semilla>`,
+  `ordered_<dd>`, `grouped_<dd>_seed<semilla>`.
 
 ### Dependencias (`dependencies.py`)
 
@@ -179,12 +255,46 @@ Comportamiento:
 ### Ejecutor (`runner.py`)
 
 ```python
+# expand_experiment_plan se importa desde configuration.py y se reexporta aquí
 expand_experiment_plan(plan) -> list[dict]
 run_experiment(config, dependencies=None, *,
-               simulator_cls=None, tracker_cls=None, validate_fn=None) -> dict
-run_experiment_batch(plan, dependencies=None, *, simulator_cls=None,
-                     tracker_cls=None, validate_fn=None) -> list[dict]
+               simulator_cls=None, tracker_cls=None, validate_fn=None,
+               export_dir=None, output_dir=None, export_origin="experimental",
+               export_metadata=None, overwrite_export=False) -> dict
+run_experiment_batch(plan, dependencies=None, *,
+                     simulator_cls=None, tracker_cls=None,
+                     validate_fn=None, progress_callback=None,
+                     verbose=True,
+                     export_dir=None, output_dir=None,
+                     export_origin="experimental", export_metadata=None,
+                     progressive_export=False, overwrite_export=False,
+                     drop_snapshots_after_export=False) -> list[dict]
 ```
+
+`run_experiment_batch` expande el plan maestro (o acepta una lista de
+configuraciones), resuelve las dependencias una sola vez y ejecuta
+secuencialmente cada configuración mediante `run_experiment`. Devuelve una
+lista de resultados independientes con el mismo contrato que
+`run_experiment`; cada uno conserva su `config`, `summary`, `timeseries` y
+`snapshots`. Un fallo de validación o ejecución queda registrado en el
+resultado correspondiente (`summary["status"] == "failed"` y clave `error`)
+sin interrumpir el resto del lote.
+
+- `verbose=True` (por defecto) imprime la procedencia de componentes, una línea
+  `[i/total] run_id: completed|failed` por ejecución y el recuento final de
+  completados/fallidos. Use `verbose=False` para silenciar la salida.
+- `progress_callback(event)` se invoca tras cada ejecución con un diccionario:
+  `index` (1-based), `zero_based_index`, `total`, `run_id`, `status`,
+  `completed`, `failed` (acumulados), `result`, `error`, `elapsed` (s) y
+  `dependencies` (`describe()` con orígenes real/provisional y módulos). Este
+  mecanismo no depende de bibliotecas gráficas y sirve para futuras GUIs.
+- La ejecución es estrictamente secuencial; no hay paralelismo.
+- `export_dir` (alias `output_dir`) exporta el lote al finalizar; con
+  `progressive_export=True` se usa `ProgressiveExporter` para escribir cada
+  resultado al terminar su simulación. `drop_snapshots_after_export=True` libera
+  los snapshots de los resultados devueltos en memoria (ya quedaron en NPZ).
+  `metadata.json` incluye la procedencia real/provisional y el recuento del
+  lote (`batch`). Si no se indica directorio, no se escribe ningún archivo.
 
 `run_experiment` usa internamente `SimulationSession`. Devuelve:
 
@@ -206,6 +316,146 @@ Si la validación falla o la ejecución lanza una excepción, no se oculta el
 error: retorna `summary["status"] == "failed"`, `timeseries == []`,
 `snapshots is None` y una clave adicional `"error"` con el detalle. No hay
 sustitución automática por mocks.
+
+### Exportación (`exporter.py`)
+
+```python
+export_results(results, output_dir, origin="experimental", metadata=None, *,
+               overwrite=False, dependency_info=None, dependencies=None) -> dict[str, Path]
+ensure_output_available(output_dir, *, overwrite=False) -> None
+
+class ProgressiveExporter:
+    def __init__(self, output_dir, *, origin="experimental", metadata=None,
+                 overwrite=False, dependency_info=None, dependencies=None): ...
+    def export_result(self, result) -> None: ...
+    def finalize(self, metadata=None) -> dict[str, Path]: ...
+    def paths(self) -> dict[str, Path]: ...
+```
+
+Acepta un resultado individual o una lista (lote). Reglas principales:
+
+- Escribe `summary.csv` (columnas de `SUMMARY_COLUMNS`), `timeseries.csv`
+  (`TIMESERIES_COLUMNS`), `configurations.json`, `metadata.json` y
+  `snapshots/<run_id>.npz` (`temperature` float64, `mask` bool, `times`
+  float64, `iterations` int64) mediante `np.savez_compressed()`.
+- Valida `run_id` únicos/seguros, `status` en `{completed, failed}`, tipos de
+  `timeseries` y dimensiones de snapshots antes de escribir; no muta los
+  resultados de entrada.
+- Valores ausentes: campo vacío en CSV y `null` en JSON; booleanos
+  `true`/`false` en minúscula; UTF-8 con fin de línea `\n`.
+- Resultados fallidos aparecen en `summary.csv` con `status=failed`, sin filas
+  de `timeseries.csv` y sin archivo NPZ.
+- `metadata.json` incluye `origin` (`experimental`/`synthetic`), `units`,
+  `snapshot_keys`, `dependencies` (componentes, orígenes, `uses_provisional`,
+  `all_real`) y `uses_provisional`. Con `origin="synthetic"` o con componentes
+  provisionales, `notes` advierte explícitamente que no son evidencia física.
+- **Sin sobrescritura accidental:** `export_results` y `ProgressiveExporter`
+  lanzan `FileExistsError` si el directorio ya contiene `summary.csv`,
+  `timeseries.csv`, `configurations.json`, `metadata.json` o archivos en
+  `snapshots/`; `overwrite=True` reemplaza explícitamente los archivos.
+- La exportación es opcional para el ejecutor; si falla la exportación, el
+  error se propaga y no se silencia.
+
+Ejemplo de exportación individual y por lotes:
+
+```python
+import json
+from pathlib import Path
+from experimentation import export_results, get_default_config, run_experiment, run_experiment_batch
+
+result = run_experiment(get_default_config("pilot"))
+export_results(result, "results/experiments/real/pilot_single", origin="experimental")
+
+plan = json.loads(Path("configs/experiment_plan.json").read_text(encoding="utf-8"))
+results = run_experiment_batch(
+    plan,  # plan maestro o lista/plan reducido
+    export_dir="results/experiments/real/factorial",
+    export_origin="experimental",
+    progressive_export=True,
+    drop_snapshots_after_export=True,
+)
+```
+
+### Preflight y CLI (`preflight.py`, `__main__.py`)
+
+```python
+run_preflight(plan=None, *, config=None, dependencies=None, use_mocks=False,
+              mode="official", results_dir=None, output_dir=None) -> dict
+is_ready(report) -> bool
+write_readiness_report(report, output_dir) -> dict[str, Path]
+format_readiness_markdown(report) -> str
+```
+
+El informe estructurado contiene `decision`, `summary` (conteos por estado),
+`blocking_checks`, `dependencies`, `code_version`, `environment` y `checks`;
+cada comprobación incluye `id`, `category`, `description`, `status`, `evidence`,
+`responsible` y `critical`. El informe Markdown presenta la misma información
+en tablas legibles.
+
+Comandos de terminal (desde la raíz del repositorio):
+
+```bash
+# Verificar preparación para el plan oficial (escribe results/readiness/)
+python -m experimentation --plan configs/experiment_plan.json --check-only
+
+# Verificar incluyendo integridad de un directorio exportado
+python -m experimentation --plan configs/experiment_plan.json --check-only \
+    --results-dir results/pilot_real
+
+# Ejecutar una simulación individual (modo desarrollo)
+python -m experimentation --config configs/baseline.json --output results/baseline
+
+# Ejecutar una configuración individual con mocks explícitos (provisional)
+python -m experimentation --config configs/pilot.json --output results/pilot_dev --mocks
+
+# Ejecutar el lote piloto de 7 simulaciones (V0.2.1) con dependencias reales
+python -m experimentation --pilot --output results/pilot_real
+
+# Ejecutar el lote oficial (bloqueado hasta que el preflight sea READY)
+python -m experimentation --plan configs/experiment_plan.json \
+    --output results/official --official
+```
+
+Notas de adaptación al repositorio: `configs/pilot.json` es una configuración
+individual; `--plan` la acepta como una sola simulación, mientras que el lote
+piloto de 7 simulaciones se lanza con `--pilot`. El modo `--official` exige
+componentes reales (rechaza `--mocks`), ejecuta el preflight y no escribe
+resultados si la decisión es `NOT_READY`. El modo de desarrollo puede usar
+`--mocks`, en cuyo caso la exportación usa `origin="synthetic"`,
+`uses_provisional=True` y notas explícitas de resultados provisionales.
+
+Criterios de preparación (`contracts/` y módulos existentes):
+
+- **Dependencias**: I1 funcional; I2 con `validate_config`, solución analítica,
+  RMSE, conservación, límites, aislamiento y convergencia ejecutables y
+  superadas; I3 con métricas verificadas contra fixtures; I5 compatible;
+  interfaces comprobadas con una simulación real de humo; ausencia de mocks en
+  modo oficial.
+- **Configuración**: 45 configuraciones / 13 escenarios, IDs únicos, semillas
+  42–46, parámetros físicos y frontera adiabática consistentes, estabilidad vía
+  `validate_config`, coherencia `domain_size/grid_shape/dx`, umbrales/horizonte/
+  intervalos y ventana de ajuste `null` (WARNING permitido).
+- **Geometría**: campo/máscara coherentes, región caliente protegida, densidad
+  objetivo exacta, reproducibilidad de máscaras, consistencia de exceso térmico
+  inicial e identificación de regiones libres desconectadas (WARNING si no hay
+  política contractual que las regule).
+- **Resultados numéricos**: finitud, conservación/límites/aislamiento mediante
+  funciones de I2 (si no existen → `FAIL` de disponibilidad y `NOT_CHECKED` en
+  resultados), varianza/gradiente no negativos, consistencia de homogenización
+  y difusividad efectiva, tratamiento de no homogenizadas y reproducibilidad
+  estocástica. No alcanzar homogenización o no estimar `D_eff` no invalida una
+  simulación.
+- **Archivos**: exportación/reimportación, NPZ comprimido, estados inicial/final,
+  orden de tiempos/iteraciones e intervalos, columnas/unidades compatibles I5,
+  correspondencia con snapshots, comparación del caso base con
+  `reference_field`, espacio libre, salida accesible y versión de código.
+
+Estado actual del repositorio: **NOT_READY** porque I2 mantiene pendientes
+`analytical_solution`, `calculate_rmse`, `check_energy_conservation`,
+`check_temperature_bounds`, `check_obstacle_insulation` y
+`run_convergence_study` (`NotImplementedError`). Por ello las comprobaciones
+`dep.i2.*` fallan y las de resultados numéricos dependientes de I2 quedan
+`NOT_CHECKED`. El informe actual se encuentra en `results/readiness/`.
 
 ## Uso explícito de componentes reales y provisionales
 
@@ -281,6 +531,79 @@ print(len(results["timeseries"]))          # 11 registros (0..10)
 save_config(session.config, "results/experiments/real/baseline_quick.json")
 ```
 
+## Ejemplo reproducible de ejecución por lotes con plan personalizado
+
+El siguiente ejemplo usa un plan reducido (1 densidad, 1 semilla por
+distribución estocástica, horizonte corto) con mocks explícitos para verificar
+el flujo sin ejecutar las 45 simulaciones definitivas. Para usar componentes
+reales basta omitir `dependencies`.
+
+```python
+import copy
+import json
+from pathlib import Path
+
+from experimentation import (
+    ExperimentDependencies,
+    expand_experiment_plan,
+    run_experiment_batch,
+)
+
+# Mocks explícitos desde fixtures/; nunca se importan automáticamente desde src/.
+import sys
+sys.path.insert(0, "fixtures")
+from mock_simulator import MockHeatSimulator
+from mock_metrics import MockMetricsTracker
+from mock_validation import mock_validate_config
+
+plan = json.loads(Path("configs/experiment_plan.json").read_text(encoding="utf-8"))
+plan = copy.deepcopy(plan)
+plan["base"]["domain"] = {"domain_size": [0.009, 0.009, 0.009], "grid_shape": [9, 9, 9]}
+plan["base"]["initial_conditions"]["hot_region_size"] = [0.003, 0.003, 0.003]
+plan["base"]["simulation"]["max_time"] = 0.01
+plan["design"] = {
+    "baseline": {"enabled": True, "run_id": "baseline", "experiment_id": "baseline"},
+    "densities": [0.10],
+    "distributions": [
+        {"name": "random", "repetitions": 2, "seeds": [42, 43]},
+        {"name": "ordered", "repetitions": 1, "seeds": [None]},
+        {"name": "grouped", "repetitions": 2, "seeds": [42, 43]},
+    ],
+}
+
+configs = expand_experiment_plan(plan)
+print([config["run_id"] for config in configs])  # 6 configuraciones en este plan
+
+deps = ExperimentDependencies(
+    simulator_cls=MockHeatSimulator,
+    tracker_cls=MockMetricsTracker,
+    validate_fn=mock_validate_config,
+)
+
+def on_progress(event):
+    print(
+        f"Progreso {event['index']}/{event['total']}: "
+        f"{event['run_id']} -> {event['status']} "
+        f"(ok={event['completed']}, fallidos={event['failed']})"
+    )
+
+results = run_experiment_batch(
+    plan,
+    dependencies=deps,
+    progress_callback=on_progress,
+    verbose=False,
+)
+completed = [r["summary"]["run_id"] for r in results if r["summary"]["status"] == "completed"]
+failed = [r["summary"]["run_id"] for r in results if r["summary"]["status"] == "failed"]
+print("Completados:", completed)
+print("Fallidos:", failed)
+print("Provisional:", deps.describe()["uses_provisional"])  # True con mocks
+```
+
+Para un plan personalizado basta variar `design` (`baseline.enabled`,
+`densities`, `distributions` con `repetitions` y `seeds`); el generador no
+depende de una lista fija de configuraciones.
+
 ## Datos de prueba disponibles
 
 - `configs/experiment_plan.json`: plan maestro de 45 ejecuciones (13
@@ -293,27 +616,85 @@ save_config(session.config, "results/experiments/real/baseline_quick.json")
 - `fixtures/sample_*.csv/json/npz`: datos sintéticos para exportación y
   análisis (no evidencia física).
 
+## Lotes piloto exportados (`results/pilot/` y `results/pilot_real/`)
+
+`results/pilot/` contiene el piloto de V0.3. `results/pilot_real/` contiene el
+lote piloto de integración V0.4: las mismas 7 simulaciones (baseline,
+`random`/`ordered`/`grouped` a 5 % y 30 %, semilla 42 en estocásticas) usando
+exclusivamente los componentes reales disponibles (I1, I3 y `validate_config`
+de I2), sin repeticiones de rendimiento, exportación progresiva,
+`origin="experimental"`, `uses_provisional=False`, `all_real=True`,
+`is_definitive=False` y nota explícita de piloto no definitivo. Incluye 7
+filas en `summary.csv`, 14 007 filas en `timeseries.csv`, 7 configuraciones y
+7 snapshots NPZ; se verificó la reproducibilidad estocástica y la comparación
+del caso base con `reference_field` (media/varianza/gradiente iniciales
+20.48 / 28.5696 / 200). Las diferencias de acabado/registro respecto de la
+segunda entrega se justifican porque el flujo oficial usa
+`stop_on_homogenization=false`, `metric_interval_steps=1` y
+`snapshot_interval_steps=50`, mientras la segunda entrega detenía por rango
+< 0.5 °C y no registraba todas las iteraciones.
+
+Verificación de compatibilidad con I5 sin modificar su código:
+
+```python
+from analysis import load_results, calculate_statistics, generate_comparison_tables
+loaded = load_results("results/pilot")
+assert loaded["summary"].shape[0] == 7
+assert loaded["timeseries"].shape[0] == 7 * 2001
+assert len(loaded["configurations"]) == 7
+stats = calculate_statistics(loaded["summary"])
+tables = generate_comparison_tables(loaded["summary"])
+```
+
 ## Instrucciones de ejecución y pruebas
 
 ```bash
-python -m pytest tests/test_configuration.py tests/test_session.py tests/test_runner.py -q
+python -m pytest tests/test_preflight.py tests/test_cli.py -q
 python -m pytest -q
+python -m experimentation --plan configs/experiment_plan.json --check-only
 python app.py   # muestra el mensaje de plantilla GUI pendiente
 ```
 
 ## Limitaciones e incompatibilidades pendientes
 
-- **I2 pendiente:** solo `validate_config` está implementado; no hay
-  comprobaciones físicas, solución analítica ni convergencia. I4 no las
-  reimplementa.
+- **I2 pendiente (bloqueo crítico):** solo `validate_config` está
+  implementado; faltan `analytical_solution`, `calculate_rmse`,
+  `check_energy_conservation`, `check_temperature_bounds`,
+  `check_obstacle_insulation` y `run_convergence_study`. El preflight actual
+  emite **NOT_READY** y el modo `--official` bloquea las 45 simulaciones hasta
+  completar I2 y repetir el preflight.
+- **Regiones libres desconectadas:** 29 configuraciones del plan oficial
+  presentan más de un componente libre según el análisis de conectividad; los
+  contratos no definen una política de aceptación/rechazo, por lo que se emite
+  WARNING y se requiere acuerdo del equipo antes de la ejecución oficial.
 - **Visualización/GUI:** `visualization.py` y `gui.py` siguen siendo
-  plantillas; `launch()` solo muestra el mensaje de pendiente. La arquitectura
-  de `SimulationSession` está preparada para reutilizarse en la GUI.
-- **Exportación:** se conserva `export_results` existente; no se amplía en esta
-  etapa. El origen sintético/real debe declararse explícitamente al exportar.
+  plantillas; `launch()` solo muestra el mensaje de pendiente.
+- **Exportación:** no hay exportación incremental a nivel de fila dentro de una
+  simulación (solo por simulación finalizada con `ProgressiveExporter`); una
+  exportación con `overwrite=True` reemplaza los archivos obligatorios pero no
+  elimina snapshots antiguos de otros `run_id`.
 - **Diseño experimental:** las 45 simulaciones físicas definitivas no se
-  ejecutan en esta etapa.
+  ejecutan en esta etapa; `results/pilot_real/` es un piloto de integración no
+  definitivo y `results/readiness/readiness_report.*` documenta el estado
+  NOT_READY.
+- **Paralelismo:** no implementado; el lote es secuencial (benchmark V0.2.1
+  proyectó ~3.06 min para 45 simulaciones).
+- **Errores del lote:** se aíslan por ejecución en `summary["status"]`/`error`;
+  no se sustituyen automáticamente por mocks.
 - Los resultados con componentes provisionales no son evidencia física.
+
+## Criterios de aceptación de V0.2
+
+1. `expand_experiment_plan` genera exactamente 45 configuraciones oficiales con
+   la distribución correcta de densidades, repeticiones y semillas 42–46.
+2. Los `run_id` son únicos y reproducibles; las configuraciones son
+   independientes y compatibles con el contrato de entrada.
+3. Se admiten planes reducidos o personalizados sin codificar configuraciones.
+4. `run_experiment_batch` ejecuta secuencialmente, reutiliza `run_experiment`,
+   informa progreso/estado y aísla fallos individuales.
+5. Los resultados del lote respetan el contrato de salida y la procedencia
+   real/provisional queda identificada.
+6. Sin regresiones en V0.1 ni en la suite completa.
 
 ## Criterios de aceptación de V0.1
 

@@ -84,10 +84,26 @@ Objeto JSON con:
 | `units` | Diccionario columna/magnitud → unidad. |
 | `files` | Nombres relativos de los archivos generados. |
 | `snapshot_keys` | `["temperature", "mask", "times", "iterations"]`. |
-| `notes` | Nota sobre el origen de los datos (los sintéticos se identifican como tales). |
+| `dependencies` | Procedencia de dependencias: `components`, `origins` (`real`/`provisional`/`injected`), `uses_provisional`, `all_real` y `provided`. |
+| `uses_provisional` | `true`/`false`/`null` según si se usaron componentes provisionales (mocks). |
+| `all_real` | `true`/`false`/`null` según si todos los componentes fueron reales. |
+| `notes` | Nota sobre el origen de los datos (los sintéticos y los provisionales se identifican como tales). |
 
 `export_results` admite un diccionario `metadata` opcional con campos
-adicionales, que se incorporan al documento.
+adicionales, que se incorporan al documento. La procedencia de dependencias
+puede pasarse con `dependency_info`/`dependencies` (objeto
+`ExperimentDependencies` o resultado de `describe()`), o mediante
+`metadata["dependencies"]`; si no se proporciona se registra `provided: false`.
+`run_experiment` y `run_experiment_batch` incorporan automáticamente la
+procedencia de las dependencias resueltas.
+
+Por defecto `export_results` **no sobrescribe** un directorio que ya contenga
+resultados (`summary.csv`, `timeseries.csv`, `configurations.json`,
+`metadata.json` o archivos en `snapshots/`): lanza `FileExistsError`. Para
+reemplazar archivos existentes debe indicarse `overwrite=True` explícitamente.
+`ProgressiveExporter` permite escribir incrementalmente por simulación
+(`summary.csv` y `timeseries.csv` al finalizar cada una, NPZ individual y
+`configurations.json`/`metadata.json` en `finalize()`).
 
 ## 6. `snapshots/<run_id>.npz`
 

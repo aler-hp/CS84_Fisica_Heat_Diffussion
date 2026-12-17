@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 
 import pytest
 
 from experimentation import (
     default_config,
+    expand_experiment_plan,
     get_default_config,
     get_default_configs,
     load_config,
@@ -183,3 +185,155 @@ def test_validate_configuration_delegates_to_injected_validator_without_mutating
     real_result = validate_configuration(invalid, validate_fn=validate_config)
     assert real_result["valid"] is False
     assert any("inestable" in message.lower() or "1/6" in message for message in real_result["errors"])
+
+
+# ---------------------------------------------------------------------------
+# Expansion del plan experimental (I4 V0.2)
+# ---------------------------------------------------------------------------
+
+
+def test_expand_official_plan_generates_45_independent_reproducible_configs(configs_dir, load_json):
+    plan = load_json(configs_dir / "experiment_plan.json")
+    before = copy.deepcopy(plan)
+
+    configs = expand_experiment_plan(plan)
+    repeated = expand_experiment_plan(plan)
+    assert plan == before
+    assert configs == repeated
+    assert len(configs) == 45
+    assert len({config["run_id"] for config in configs}) == 45
+
+    by_distribution: dict[str, list[dict]] = {}
+    for config in configs:
+        by_distribution.setdefault(config["obstacles"]["distribution"], []).append(config)
+    assert {name: len(items) for name, items in by_distribution.items()} == {
+        "none": 1,
+        "random": 20,
+        "ordered": 4,
+        "grouped": 20,
+    }
+    assert by_distribution["none"][0]["run_id"] == "baseline"
+    assert by_distribution["none"][0]["obstacles"]["density"] == 0.0
+
+    densities = {0.05, 0.10, 0.20, 0.30}
+    for distribution, expected_reps, stochastic in (
+        ("random", 5, True),
+        ("ordered", 1, False),
+        ("grouped", 5, True),
+    ):
+        group = by_distribution[distribution]
+        for density in densities:
+            subset = [
+                config
+                for config in group
+                if config["obstacles"]["density"] == pytest.approx(density)
+            ]
+            assert len(subset) == expected_reps
+            if stochastic:
+                assert sorted(config["obstacles"]["seed"] for config in subset) == [42, 43, 44, 45, 46]
+                assert all("_seed" in config["run_id"] for config in subset)
+            else:
+                assert all(config["obstacles"]["seed"] is None for config in subset)
+                assert all("_seed" not in config["run_id"] for config in subset)
+
+    # Identificadores esperados (formato contractual completo).
+    expected_run_ids = {"baseline"}
+    labels = {0.05: "05", 0.10: "10", 0.20: "20", 0.30: "30"}
+    for label in labels.values():
+        for seed in range(42, 47):
+            expected_run_ids.add(f"random_{label}_seed{seed}")
+            expected_run_ids.add(f"grouped_{label}_seed{seed}")
+        expected_run_ids.add(f"ordered_{label}")
+    assert {config["run_id"] for config in configs} == expected_run_ids
+
+    output_example = load_json(Path(__file__).resolve().parents[1] / "contracts" / "input_example.json")
+    expected_keys = list(output_example.keys())
+    base_domain = copy.deepcopy(plan["base"]["domain"])
+    base_physics = copy.deepcopy(plan["base"]["physics"])
+    base_simulation = copy.deepcopy(plan["base"]["simulation"])
+    for config in configs:
+        assert list(config.keys()) == expected_keys
+        assert config["domain"] == base_domain
+        assert config["physics"] == base_physics
+        assert config["simulation"] == base_simulation
+        assert validate_configuration(config)["valid"] is True
+
+    # Independencia: mutar una configuracion no afecta a las demas ni al plan.
+    configs[0]["obstacles"]["density"] = 0.99
+    configs[0]["domain"]["grid_shape"][0] = 1
+    assert configs[1]["obstacles"]["density"] in {0.05, 0.10, 0.20, 0.30}
+    assert configs[1]["domain"]["grid_shape"] == [25, 25, 25]
+    assert plan == before
+
+
+def test_expand_custom_reduced_plan_is_dynamic(configs_dir, load_json):
+    base = load_json(configs_dir / "baseline.json")
+    custom_plan = {
+        "base": copy.deepcopy(base),
+        "design": {
+            "baseline": {"enabled": False},
+            "densities": [0.15, 0.075],
+            "distributions": [
+                {"name": "random", "repetitions": 2, "seeds": [7, 8]},
+                {"name": "grouped", "repetitions": 1, "seeds": [9]},
+                {"name": "ordered", "repetitions": 1, "seeds": [None]},
+            ],
+        },
+    }
+    before = copy.deepcopy(custom_plan)
+    configs = expand_experiment_plan(custom_plan)
+    assert custom_plan == before
+    assert len(configs) == 2 * (2 + 1 + 1)
+    assert [config["run_id"] for config in configs] == [
+        "random_15_seed7",
+        "random_15_seed8",
+        "grouped_15_seed9",
+        "ordered_15",
+        "random_7p5_seed7",
+        "random_7p5_seed8",
+        "grouped_7p5_seed9",
+        "ordered_7p5",
+    ]
+    assert all(config["experiment_id"] == "baseline" for config in configs)
+    assert all(validate_configuration(config)["valid"] for config in configs)
+    assert len({id(config) for config in configs}) == len(configs)
+
+
+def test_expand_custom_plan_preserves_base_parameters_and_detects_duplicates(configs_dir, load_json):
+    base = load_json(configs_dir / "baseline.json")
+    base["experiment_id"] = "custom_base"
+    base["simulation"]["max_time"] = 0.012
+    base["evaluation"]["snapshot_interval_steps"] = 3
+    plan = {
+        "base": base,
+        "design": {
+            "baseline": {"enabled": True, "run_id": "control", "experiment_id": "custom"},
+            "densities": [0.2],
+            "distributions": [{"name": "random", "seeds": [11]}],
+        },
+    }
+    configs = expand_experiment_plan(plan)
+    assert [config["run_id"] for config in configs] == ["control", "random_20_seed11"]
+    assert configs[0]["experiment_id"] == "custom"
+    assert configs[1]["experiment_id"] == "custom_base"
+    for config in configs:
+        assert config["simulation"]["max_time"] == 0.012
+        assert config["evaluation"]["snapshot_interval_steps"] == 3
+
+    duplicate_plan = copy.deepcopy(plan)
+    duplicate_plan["design"]["baseline"]["run_id"] = "random_20_seed11"
+    with pytest.raises(ValueError):
+        expand_experiment_plan(duplicate_plan)
+
+    bad_seed_plan = copy.deepcopy(plan)
+    bad_seed_plan["design"]["distributions"] = [{"name": "random", "seeds": [None]}]
+    with pytest.raises(ValueError):
+        expand_experiment_plan(bad_seed_plan)
+
+    bad_density_plan = copy.deepcopy(plan)
+    bad_density_plan["design"]["densities"] = [20.0]
+    with pytest.raises(ValueError):
+        expand_experiment_plan(bad_density_plan)
+
+    with pytest.raises(TypeError):
+        expand_experiment_plan(["no", "es", "plan"])  # type: ignore[arg-type]

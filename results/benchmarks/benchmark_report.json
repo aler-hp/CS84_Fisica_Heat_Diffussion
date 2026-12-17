@@ -1,0 +1,908 @@
+{
+  "benchmark": "I4 V0.2.1 — rendimiento de ejecucion secuencial por lotes",
+  "generated_at": "2026-12-16T23:47:30.558881+00:00",
+  "measurement_scope": {
+    "mode": "real",
+    "is_provisional": false,
+    "note": "Componentes reales disponibles: I1 (HeatSimulator), I3 (MetricsTracker) y validate_config de I2. Las demas funciones de I2 no intervienen en el flujo de ejecucion.",
+    "instrumentation": "Envoltorios de benchmark que delegan en los componentes listados; no forman parte del ejecutor principal."
+  },
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "system": "Windows",
+    "release": "10",
+    "version": "10.0.19045",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 158 Stepping 9, GenuineIntel",
+    "cpu_logical": 8,
+    "cpu_physical": 4,
+    "ram_total_bytes": 17059041280,
+    "ram_total_gib": 15.887,
+    "python_version": "3.15.2",
+    "python_implementation": "CPython",
+    "python_executable": "C:\\Python315\\python.exe",
+    "numpy_version": "2.5.5",
+    "pid": 6752
+  },
+  "dependencies_provenance": {
+    "components": {
+      "simulation": "simulation.simulator.HeatSimulator",
+      "metrics": "metrics.tracker.MetricsTracker",
+      "validation": "validation.verification.validate_config"
+    },
+    "origins": {
+      "simulation": "real",
+      "metrics": "real",
+      "validation": "real"
+    },
+    "uses_provisional": false,
+    "is_provisional": false,
+    "all_real": true,
+    "instrumentation": "Envoltorios de benchmark que delegan en los componentes listados; no forman parte del ejecutor principal."
+  },
+  "memory": {
+    "start_peak_rss_mb": 32.0,
+    "after_warmup_peak_rss_mb": 50.71875,
+    "final_peak_rss_mb": 96.9375,
+    "max_peak_rss_mb": 96.9375,
+    "final_rss_mb": 52.7578125,
+    "result_volume_note": "El volumen de resultados se estima con sys.getsizeof recursivo sobre config, summary, timeseries y snapshots; el pico de RAM es el working set/RSS maximo observado del proceso."
+  },
+  "plan": {
+    "description": "Lote piloto de 7 simulaciones: baseline + densidades 0.05/0.30 para random, ordered y grouped; 25^3, dt=0.001 s, max_time=2 s, metric_interval=1, snapshot_interval=50 (plan oficial).",
+    "configurations": [
+      {
+        "run_id": "baseline",
+        "distribution": "none",
+        "density": 0.0,
+        "seed": null,
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dt": 0.001,
+        "max_time": 2.0,
+        "metric_interval_steps": 1,
+        "snapshot_interval_steps": 50
+      },
+      {
+        "run_id": "random_05_seed42",
+        "distribution": "random",
+        "density": 0.05,
+        "seed": 42,
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dt": 0.001,
+        "max_time": 2.0,
+        "metric_interval_steps": 1,
+        "snapshot_interval_steps": 50
+      },
+      {
+        "run_id": "random_30_seed42",
+        "distribution": "random",
+        "density": 0.3,
+        "seed": 42,
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dt": 0.001,
+        "max_time": 2.0,
+        "metric_interval_steps": 1,
+        "snapshot_interval_steps": 50
+      },
+      {
+        "run_id": "ordered_05",
+        "distribution": "ordered",
+        "density": 0.05,
+        "seed": null,
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dt": 0.001,
+        "max_time": 2.0,
+        "metric_interval_steps": 1,
+        "snapshot_interval_steps": 50
+      },
+      {
+        "run_id": "ordered_30",
+        "distribution": "ordered",
+        "density": 0.3,
+        "seed": null,
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dt": 0.001,
+        "max_time": 2.0,
+        "metric_interval_steps": 1,
+        "snapshot_interval_steps": 50
+      },
+      {
+        "run_id": "grouped_05_seed42",
+        "distribution": "grouped",
+        "density": 0.05,
+        "seed": 42,
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dt": 0.001,
+        "max_time": 2.0,
+        "metric_interval_steps": 1,
+        "snapshot_interval_steps": 50
+      },
+      {
+        "run_id": "grouped_30_seed42",
+        "distribution": "grouped",
+        "density": 0.3,
+        "seed": 42,
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dt": 0.001,
+        "max_time": 2.0,
+        "metric_interval_steps": 1,
+        "snapshot_interval_steps": 50
+      }
+    ],
+    "pilot_plan": {
+      "base": {
+        "schema_version": "1.0",
+        "experiment_id": "factorial",
+        "domain": {
+          "domain_size": [
+            0.025,
+            0.025,
+            0.025
+          ],
+          "grid_shape": [
+            25,
+            25,
+            25
+          ]
+        },
+        "physics": {
+          "material": "copper",
+          "diffusivity": 0.00011625,
+          "boundary_condition": "adiabatic"
+        },
+        "simulation": {
+          "dt": 0.001,
+          "max_time": 2.0,
+          "stop_on_homogenization": false
+        },
+        "initial_conditions": {
+          "type": "central_hot_region",
+          "ambient_temperature": 20.0,
+          "hot_temperature": 80.0,
+          "hot_region_size": [
+            0.005,
+            0.005,
+            0.005
+          ]
+        },
+        "obstacles": {
+          "protect_hot_region": true
+        },
+        "evaluation": {
+          "homogenization_threshold": 0.01,
+          "temperature_range_threshold": 0.5,
+          "metric_interval_steps": 1,
+          "snapshot_interval_steps": 50,
+          "effective_diffusivity_fit_window": null
+        }
+      },
+      "design": {
+        "baseline": {
+          "enabled": true,
+          "run_id": "baseline",
+          "experiment_id": "baseline"
+        },
+        "densities": [
+          0.05,
+          0.3
+        ],
+        "distributions": [
+          {
+            "name": "random",
+            "repetitions": 1,
+            "seeds": [
+              42
+            ]
+          },
+          {
+            "name": "ordered",
+            "repetitions": 1,
+            "seeds": [
+              null
+            ]
+          },
+          {
+            "name": "grouped",
+            "repetitions": 1,
+            "seeds": [
+              42
+            ]
+          }
+        ]
+      },
+      "measurement_override": null
+    }
+  },
+  "measurements": {
+    "repetitions": 3,
+    "warmup": {
+      "description": "Ejecucion de calentamiento separada: baseline completo con los mismos parametros del lote; descartada de las mediciones.",
+      "run_id": "baseline",
+      "max_time_s": 2.0,
+      "elapsed_s": 3.669828000012785,
+      "status": "completed",
+      "completed": true
+    },
+    "measured_total_wall_time_s": 81.39628329995321,
+    "per_repetition": [
+      {
+        "repetition": 1,
+        "batch_total_time_s": 25.262580399983563,
+        "sum_simulation_time_s": 25.262104500085115,
+        "mean_simulation_time_s": 3.608872071440731,
+        "completed": 7,
+        "failed": 0,
+        "result_volume_bytes": 86399008,
+        "result_volume_mb": 82.39651489257812,
+        "peak_rss_mb": 90.6328125,
+        "rss_after_batch_mb": 81.1015625
+      },
+      {
+        "repetition": 2,
+        "batch_total_time_s": 27.101731900009327,
+        "sum_simulation_time_s": 27.10122229991248,
+        "mean_simulation_time_s": 3.8716031857017827,
+        "completed": 7,
+        "failed": 0,
+        "result_volume_bytes": 86399008,
+        "result_volume_mb": 82.39651489257812,
+        "peak_rss_mb": 96.6640625,
+        "rss_after_batch_mb": 82.125
+      },
+      {
+        "repetition": 3,
+        "batch_total_time_s": 28.383541200018954,
+        "sum_simulation_time_s": 28.382932399923448,
+        "mean_simulation_time_s": 4.054704628560493,
+        "completed": 7,
+        "failed": 0,
+        "result_volume_bytes": 86399008,
+        "result_volume_mb": 82.39651489257812,
+        "peak_rss_mb": 96.9375,
+        "rss_after_batch_mb": 82.09375
+      }
+    ],
+    "batch_total_time_s": {
+      "mean": 26.915951166670613,
+      "median": 27.101731900009327,
+      "min": 25.262580399983563,
+      "max": 28.383541200018954,
+      "stdev": 1.5687526699576608
+    },
+    "simulation_total_time_s": {
+      "mean": 3.845059961901002,
+      "median": 3.955915600003209,
+      "min": 2.8720628999872133,
+      "max": 5.008404799969867,
+      "stdev": 0.5434462213404948
+    },
+    "initialization_time_s": {
+      "mean": 0.014684714274370066,
+      "median": 0.0055047000059857965,
+      "min": 0.0023845999967306852,
+      "max": 0.06783399998676032,
+      "stdev": 0.020886082481078275
+    },
+    "metrics_time_s": {
+      "mean": 2.656973328383174,
+      "median": 2.584853498148732,
+      "min": 1.9138413988985121,
+      "max": 3.6670618014177307,
+      "stdev": 0.4225123039605153
+    },
+    "snapshot_overhead_time_s": {
+      "mean": 0.09743761433665418,
+      "median": 0.09442019741982222,
+      "min": 0.07630780385807157,
+      "max": 0.12797359947580844,
+      "stdev": 0.014478057925421995
+    },
+    "result_size_mb": {
+      "mean": 11.770930698939733,
+      "median": 11.77585220336914,
+      "min": 11.760541915893555,
+      "max": 11.777764320373535,
+      "stdev": 0.007097736880608299
+    },
+    "per_configuration": {
+      "baseline": {
+        "distribution": "none",
+        "density": 0.0,
+        "seed": null,
+        "status": [
+          "completed"
+        ],
+        "repetitions": 3,
+        "total_simulation_time_s": {
+          "mean": 3.013448066660203,
+          "median": 3.004685399995651,
+          "min": 2.8720628999872133,
+          "max": 3.1635958999977447,
+          "stdev": 0.1459639022809772
+        },
+        "initialization_time_s": {
+          "mean": 0.0024933999908777573,
+          "median": 0.002434799971524626,
+          "min": 0.0023845999967306852,
+          "max": 0.002660800004377961,
+          "stdev": 0.00014712947616718193
+        },
+        "simulator_step_time_s": {
+          "mean": 0.6238690011086874,
+          "median": 0.6260720014106482,
+          "min": 0.5701143004698679,
+          "max": 0.675420701445546,
+          "stdev": 0.052687754073981984
+        },
+        "metrics_time_s": {
+          "mean": 2.298131067713257,
+          "median": 2.344655300839804,
+          "min": 2.164423001173418,
+          "max": 2.3853149011265486,
+          "stdev": 0.11756566704287418
+        },
+        "snapshot_overhead_time_s": {
+          "mean": 0.08895459784738098,
+          "median": 0.08753119868924841,
+          "min": 0.07913309743162245,
+          "max": 0.1001994974212721,
+          "stdev": 0.010605086091282197
+        },
+        "avg_time_per_iteration_s": {
+          "mean": 0.0015067240333301016,
+          "median": 0.0015023426999978256,
+          "min": 0.0014360314499936066,
+          "max": 0.0015817979499988723,
+          "stdev": 7.298195114048865e-05
+        },
+        "result_size_bytes": {
+          "mean": 12331822.0,
+          "median": 12331822.0,
+          "min": 12331822.0,
+          "max": 12331822.0,
+          "stdev": 0.0
+        }
+      },
+      "random_05_seed42": {
+        "distribution": "random",
+        "density": 0.05,
+        "seed": 42,
+        "status": [
+          "completed"
+        ],
+        "repetitions": 3,
+        "total_simulation_time_s": {
+          "mean": 3.972293733347518,
+          "median": 3.990465100039728,
+          "min": 3.734278100018855,
+          "max": 4.19213799998397,
+          "stdev": 0.22947019615761288
+        },
+        "initialization_time_s": {
+          "mean": 0.008602233312558383,
+          "median": 0.002805399999488145,
+          "min": 0.0026011999580077827,
+          "max": 0.02040009998017922,
+          "stdev": 0.010217762369738995
+        },
+        "simulator_step_time_s": {
+          "mean": 1.1427722667576745,
+          "median": 1.1137194002512842,
+          "min": 1.092713100311812,
+          "max": 1.2218842997099273,
+          "stdev": 0.06931342927359398
+        },
+        "metrics_time_s": {
+          "mean": 2.7196477990364656,
+          "median": 2.7661180967697874,
+          "min": 2.5398031000513583,
+          "max": 2.853022200288251,
+          "stdev": 0.16169776627050184
+        },
+        "snapshot_overhead_time_s": {
+          "mean": 0.10127143424081926,
+          "median": 0.09916069969767705,
+          "min": 0.09022750303847715,
+          "max": 0.1144260999863036,
+          "stdev": 0.012236601807468819
+        },
+        "avg_time_per_iteration_s": {
+          "mean": 0.001986146866673759,
+          "median": 0.001995232550019864,
+          "min": 0.0018671390500094277,
+          "max": 0.002096068999991985,
+          "stdev": 0.00011473509807880638
+        },
+        "result_size_bytes": {
+          "mean": 12347876.0,
+          "median": 12347876.0,
+          "min": 12347876.0,
+          "max": 12347876.0,
+          "stdev": 0.0
+        }
+      },
+      "random_30_seed42": {
+        "distribution": "random",
+        "density": 0.3,
+        "seed": 42,
+        "status": [
+          "completed"
+        ],
+        "repetitions": 3,
+        "total_simulation_time_s": {
+          "mean": 4.61723499999304,
+          "median": 4.612162499979604,
+          "min": 4.231137700029649,
+          "max": 5.008404799969867,
+          "stdev": 0.3886583767972317
+        },
+        "initialization_time_s": {
+          "mean": 0.0026264666424443326,
+          "median": 0.0026490999734960496,
+          "min": 0.002555499959271401,
+          "max": 0.0026747999945655465,
+          "stdev": 6.278793961557069e-05
+        },
+        "simulator_step_time_s": {
+          "mean": 1.120791433029808,
+          "median": 1.1161346996668726,
+          "min": 1.0018722982495092,
+          "max": 1.2443673011730425,
+          "stdev": 0.12131455182677474
+        },
+        "metrics_time_s": {
+          "mean": 3.4047056326526217,
+          "median": 3.4005732984514907,
+          "min": 3.1464817980886437,
+          "max": 3.6670618014177307,
+          "stdev": 0.26031460217588726
+        },
+        "snapshot_overhead_time_s": {
+          "mean": 0.08911146766816576,
+          "median": 0.09277970186667517,
+          "min": 0.0801345037179999,
+          "max": 0.09442019741982222,
+          "stdev": 0.007817430379409008
+        },
+        "avg_time_per_iteration_s": {
+          "mean": 0.00230861749999652,
+          "median": 0.002306081249989802,
+          "min": 0.0021155688500148245,
+          "max": 0.0025042023999849333,
+          "stdev": 0.00019432918839861572
+        },
+        "result_size_bytes": {
+          "mean": 12347876.0,
+          "median": 12347876.0,
+          "min": 12347876.0,
+          "max": 12347876.0,
+          "stdev": 0.0
+        }
+      },
+      "ordered_05": {
+        "distribution": "ordered",
+        "density": 0.05,
+        "seed": null,
+        "status": [
+          "completed"
+        ],
+        "repetitions": 3,
+        "total_simulation_time_s": {
+          "mean": 3.7181014999708473,
+          "median": 3.75230199994985,
+          "min": 3.4460868999594823,
+          "max": 3.955915600003209,
+          "stdev": 0.25662926858832646
+        },
+        "initialization_time_s": {
+          "mean": 0.005390933307353407,
+          "median": 0.005451099947094917,
+          "min": 0.005216999968979508,
+          "max": 0.0055047000059857965,
+          "stdev": 0.00015299622945253742
+        },
+        "simulator_step_time_s": {
+          "mean": 1.179746167190994,
+          "median": 1.1849695990676992,
+          "min": 1.1029089014045894,
+          "max": 1.251360001100693,
+          "stdev": 0.07436326667564806
+        },
+        "metrics_time_s": {
+          "mean": 2.425360199859521,
+          "median": 2.447918700578157,
+          "min": 2.2433084008516744,
+          "max": 2.584853498148732,
+          "stdev": 0.17188638060625583
+        },
+        "snapshot_overhead_time_s": {
+          "mean": 0.10760419961297885,
+          "median": 0.11419670033501461,
+          "min": 0.09436489769723266,
+          "max": 0.11425100080668926,
+          "stdev": 0.011465603932960375
+        },
+        "avg_time_per_iteration_s": {
+          "mean": 0.0018590507499854237,
+          "median": 0.0018761509999749252,
+          "min": 0.001723043449979741,
+          "max": 0.0019779578000016047,
+          "stdev": 0.0001283146342941634
+        },
+        "result_size_bytes": {
+          "mean": 12335836.0,
+          "median": 12335836.0,
+          "min": 12335836.0,
+          "max": 12335836.0,
+          "stdev": 0.0
+        }
+      },
+      "ordered_30": {
+        "distribution": "ordered",
+        "density": 0.3,
+        "seed": null,
+        "status": [
+          "completed"
+        ],
+        "repetitions": 3,
+        "total_simulation_time_s": {
+          "mean": 3.4845388999868496,
+          "median": 3.6513010999769904,
+          "min": 2.988941000017803,
+          "max": 3.813374599965755,
+          "stdev": 0.43678360052770826
+        },
+        "initialization_time_s": {
+          "mean": 0.006051733313749234,
+          "median": 0.005952499981503934,
+          "min": 0.005807699984870851,
+          "max": 0.006394999974872917,
+          "stdev": 0.00030596692670203143
+        },
+        "simulator_step_time_s": {
+          "mean": 1.1685572989905875,
+          "median": 1.2298162990482524,
+          "min": 0.9929840972763486,
+          "max": 1.2828715006471612,
+          "stdev": 0.15434758007275914
+        },
+        "metrics_time_s": {
+          "mean": 2.2163248666135282,
+          "median": 2.3084928003372625,
+          "min": 1.9138413988985121,
+          "max": 2.4266404006048106,
+          "stdev": 0.26853658976556816
+        },
+        "snapshot_overhead_time_s": {
+          "mean": 0.09360500106898446,
+          "median": 0.09746769873891026,
+          "min": 0.07630780385807157,
+          "max": 0.10703950060997158,
+          "stdev": 0.01572576297925233
+        },
+        "avg_time_per_iteration_s": {
+          "mean": 0.0017422694499934248,
+          "median": 0.0018256505499884951,
+          "min": 0.0014944705000089016,
+          "max": 0.0019066872999828775,
+          "stdev": 0.00021839180026385414
+        },
+        "result_size_bytes": {
+          "mean": 12335836.0,
+          "median": 12335836.0,
+          "min": 12335836.0,
+          "max": 12335836.0,
+          "stdev": 0.0
+        }
+      },
+      "grouped_05_seed42": {
+        "distribution": "grouped",
+        "density": 0.05,
+        "seed": 42,
+        "status": [
+          "completed"
+        ],
+        "repetitions": 3,
+        "total_simulation_time_s": {
+          "mean": 3.95528143333892,
+          "median": 4.112685900006909,
+          "min": 3.558540099998936,
+          "max": 4.194618300010916,
+          "stdev": 0.34602166655846206
+        },
+        "initialization_time_s": {
+          "mean": 0.014777633342115829,
+          "median": 0.013372300018090755,
+          "min": 0.011309299967251718,
+          "max": 0.019651300041005015,
+          "stdev": 0.0043449352839066
+        },
+        "simulator_step_time_s": {
+          "mean": 1.2123883002592872,
+          "median": 1.2582835999783128,
+          "min": 1.0977371002081782,
+          "max": 1.2811442005913705,
+          "stdev": 0.09994661084782712
+        },
+        "metrics_time_s": {
+          "mean": 2.6128403660453237,
+          "median": 2.721408298704773,
+          "min": 2.3512635995284654,
+          "max": 2.765849199902732,
+          "stdev": 0.22761931379143302
+        },
+        "snapshot_overhead_time_s": {
+          "mean": 0.11527513369219378,
+          "median": 0.12168470135657117,
+          "min": 0.09616710024420172,
+          "max": 0.12797359947580844,
+          "stdev": 0.016844146359365438
+        },
+        "avg_time_per_iteration_s": {
+          "mean": 0.00197764071666946,
+          "median": 0.0020563429500034544,
+          "min": 0.001779270049999468,
+          "max": 0.002097309150005458,
+          "stdev": 0.00017301083327923107
+        },
+        "result_size_bytes": {
+          "mean": 12349881.0,
+          "median": 12349881.0,
+          "min": 12349881.0,
+          "max": 12349881.0,
+          "stdev": 0.0
+        }
+      },
+      "grouped_30_seed42": {
+        "distribution": "grouped",
+        "density": 0.3,
+        "seed": 42,
+        "status": [
+          "completed"
+        ],
+        "repetitions": 3,
+        "total_simulation_time_s": {
+          "mean": 4.154521100009636,
+          "median": 4.136817599995993,
+          "min": 4.042248300043866,
+          "max": 4.28449739998905,
+          "stdev": 0.12209101949206877
+        },
+        "initialization_time_s": {
+          "mean": 0.06285060001149152,
+          "median": 0.061908100033178926,
+          "min": 0.05880970001453534,
+          "max": 0.06783399998676032,
+          "stdev": 0.004585381898382554
+        },
+        "simulator_step_time_s": {
+          "mean": 1.0836256670105893,
+          "median": 1.070527198840864,
+          "min": 1.0551133011467755,
+          "max": 1.125236501044128,
+          "stdev": 0.03685095917687891
+        },
+        "metrics_time_s": {
+          "mean": 2.9218033667614995,
+          "median": 2.909054199932143,
+          "min": 2.848812400479801,
+          "max": 3.007543499872554,
+          "stdev": 0.08012987220593881
+        },
+        "snapshot_overhead_time_s": {
+          "mean": 0.08624146622605622,
+          "median": 0.08940220123622566,
+          "min": 0.07951289840275422,
+          "max": 0.08980929903918877,
+          "stdev": 0.005830664702233838
+        },
+        "avg_time_per_iteration_s": {
+          "mean": 0.002077260550004818,
+          "median": 0.0020684087999979965,
+          "min": 0.002021124150021933,
+          "max": 0.002142248699994525,
+          "stdev": 6.104550974603441e-05
+        },
+        "result_size_bytes": {
+          "mean": 12349881.0,
+          "median": 12349881.0,
+          "min": 12349881.0,
+          "max": 12349881.0,
+          "stdev": 0.0
+        }
+      }
+    },
+    "notes": {
+      "initialization_time_s": "Incluye validacion, creacion de simulador y tracker, registro inicial de metricas y snapshot inicial.",
+      "metrics_time_s": "Tiempo acumulado en Tracker.update durante el avance (excluye la actualizacion inicial ya incluida en init).",
+      "snapshot_overhead_time_s": "Residual no intrusivo: total - init - pasos - metricas; agrupa copia de snapshots, lectura de campos y ensamblado del resultado, por lo que no aísla solo el snapshot."
+    }
+  },
+  "projection_45": {
+    "method": "Proyeccion estratificada: baseline medido + interpolacion lineal entre densidades 0.05 y 0.30 por distribucion, multiplicada por las repeticiones oficiales (random 5, ordered 1, grouped 5).",
+    "official_densities": [
+      0.05,
+      0.1,
+      0.2,
+      0.3
+    ],
+    "official_counts": {
+      "baseline": 1,
+      "random": 20,
+      "ordered": 4,
+      "grouped": 20,
+      "total": 45
+    },
+    "scenarios": [
+      {
+        "run_id": "baseline",
+        "distribution": "none",
+        "density": 0.0,
+        "repetitions": 1,
+        "estimated_time_per_simulation_s": 3.013448066660203,
+        "estimated_total_time_s": 3.013448066660203,
+        "estimated_volume_per_simulation_bytes": 12331822.0,
+        "estimated_total_volume_bytes": 12331822.0
+      },
+      {
+        "distribution": "random",
+        "density": 0.05,
+        "repetitions": 5,
+        "estimated_time_per_simulation_s": 3.972293733347518,
+        "estimated_total_time_s": 19.86146866673759,
+        "estimated_volume_per_simulation_bytes": 12347876.0,
+        "estimated_total_volume_bytes": 61739380.0
+      },
+      {
+        "distribution": "random",
+        "density": 0.1,
+        "repetitions": 5,
+        "estimated_time_per_simulation_s": 4.101281986676622,
+        "estimated_total_time_s": 20.50640993338311,
+        "estimated_volume_per_simulation_bytes": 12347876.0,
+        "estimated_total_volume_bytes": 61739380.0
+      },
+      {
+        "distribution": "random",
+        "density": 0.2,
+        "repetitions": 5,
+        "estimated_time_per_simulation_s": 4.359258493334831,
+        "estimated_total_time_s": 21.796292466674156,
+        "estimated_volume_per_simulation_bytes": 12347876.0,
+        "estimated_total_volume_bytes": 61739380.0
+      },
+      {
+        "distribution": "random",
+        "density": 0.3,
+        "repetitions": 5,
+        "estimated_time_per_simulation_s": 4.61723499999304,
+        "estimated_total_time_s": 23.086174999965202,
+        "estimated_volume_per_simulation_bytes": 12347876.0,
+        "estimated_total_volume_bytes": 61739380.0
+      },
+      {
+        "distribution": "ordered",
+        "density": 0.05,
+        "repetitions": 1,
+        "estimated_time_per_simulation_s": 3.7181014999708473,
+        "estimated_total_time_s": 3.7181014999708473,
+        "estimated_volume_per_simulation_bytes": 12335836.0,
+        "estimated_total_volume_bytes": 12335836.0
+      },
+      {
+        "distribution": "ordered",
+        "density": 0.1,
+        "repetitions": 1,
+        "estimated_time_per_simulation_s": 3.6713889799740476,
+        "estimated_total_time_s": 3.6713889799740476,
+        "estimated_volume_per_simulation_bytes": 12335836.0,
+        "estimated_total_volume_bytes": 12335836.0
+      },
+      {
+        "distribution": "ordered",
+        "density": 0.2,
+        "repetitions": 1,
+        "estimated_time_per_simulation_s": 3.5779639399804486,
+        "estimated_total_time_s": 3.5779639399804486,
+        "estimated_volume_per_simulation_bytes": 12335836.0,
+        "estimated_total_volume_bytes": 12335836.0
+      },
+      {
+        "distribution": "ordered",
+        "density": 0.3,
+        "repetitions": 1,
+        "estimated_time_per_simulation_s": 3.4845388999868496,
+        "estimated_total_time_s": 3.4845388999868496,
+        "estimated_volume_per_simulation_bytes": 12335836.0,
+        "estimated_total_volume_bytes": 12335836.0
+      },
+      {
+        "distribution": "grouped",
+        "density": 0.05,
+        "repetitions": 5,
+        "estimated_time_per_simulation_s": 3.95528143333892,
+        "estimated_total_time_s": 19.7764071666946,
+        "estimated_volume_per_simulation_bytes": 12349881.0,
+        "estimated_total_volume_bytes": 61749405.0
+      },
+      {
+        "distribution": "grouped",
+        "density": 0.1,
+        "repetitions": 5,
+        "estimated_time_per_simulation_s": 3.9951293666730634,
+        "estimated_total_time_s": 19.975646833365317,
+        "estimated_volume_per_simulation_bytes": 12349881.0,
+        "estimated_total_volume_bytes": 61749405.0
+      },
+      {
+        "distribution": "grouped",
+        "density": 0.2,
+        "repetitions": 5,
+        "estimated_time_per_simulation_s": 4.0748252333413495,
+        "estimated_total_time_s": 20.37412616670675,
+        "estimated_volume_per_simulation_bytes": 12349881.0,
+        "estimated_total_volume_bytes": 61749405.0
+      },
+      {
+        "distribution": "grouped",
+        "density": 0.3,
+        "repetitions": 5,
+        "estimated_time_per_simulation_s": 4.154521100009636,
+        "estimated_total_time_s": 20.77260550004818,
+        "estimated_volume_per_simulation_bytes": 12349881.0,
+        "estimated_total_volume_bytes": 61749405.0
+      }
+    ],
+    "estimated_total_time_s": 183.61457312014733,
+    "estimated_total_time_min": 3.060242885335789,
+    "simple_mean_extrapolation_time_s": 173.02769828554509,
+    "simple_mean_extrapolation_time_min": 2.8837949714257514,
+    "estimated_total_result_volume_bytes": 555630306.0,
+    "estimated_total_result_volume_mb": 529.8903522491455,
+    "note": "La proyeccion usa los parametros oficiales 25x25x25, dt=0.001 s, max_time=2 s y metric_interval=1. Solo son mediciones del entorno actual y no sustituyen la ejecucion cientifica definitiva.",
+    "observed_process_peak_rss_mb": 96.9375,
+    "observed_pilot_result_volume_mb": 82.39651489257812,
+    "estimated_process_peak_rss_mb_all_results": 544.4313373565674,
+    "estimate_process_peak_note": "Estimacion si run_experiment_batch conserva los 45 resultados en memoria simultaneamente (comportamiento actual): overhead base del proceso + volumen proyectado de resultados. Si se liberaran los resultados por ejecucion, el pico se mantendria cerca del medido para un lote pequeno."
+  },
+  "parallelism_evaluation": {
+    "criteria": {
+      "less_than_5_min": "mantener ejecucion secuencial",
+      "5_to_15_min": "evaluar si el ahorro potencial justifica la complejidad",
+      "more_than_15_min": "considerar prueba de paralelismo (2 y 4 procesos)"
+    },
+    "projected_minutes": 3.060242885335789,
+    "decision": "keep_sequential",
+    "rationale": "La proyeccion para 45 simulaciones es 3.06 min (< 5 min). Mantener la ejecucion secuencial evita complejidad y riesgos de memoria sin beneficio operativo relevante.",
+    "isolated_parallel_probe_performed": false,
+    "parallelism_incorporated_in_runner": false
+  }
+}

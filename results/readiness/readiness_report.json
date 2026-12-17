@@ -1,0 +1,439 @@
+{
+  "format_version": "1.0",
+  "generated_at": "2026-12-17T00:05:15.489250+00:00",
+  "decision": "NOT_READY",
+  "mode": "official",
+  "code_version": {
+    "source": "git",
+    "commit": "bf2dc710c70f2e87e4be6328c1ef041942037dfe",
+    "short_commit": "bf2dc710c70f",
+    "dirty": true,
+    "changed_files_count": 20
+  },
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python_version": "3.15.2",
+    "numpy_version": "2.5.5"
+  },
+  "dependencies": {
+    "components": {
+      "simulation": "simulation.simulator.HeatSimulator",
+      "metrics": "metrics.tracker.MetricsTracker",
+      "validation": "validation.verification.validate_config"
+    },
+    "origins": {
+      "simulation": "real",
+      "metrics": "real",
+      "validation": "real"
+    },
+    "uses_provisional": false,
+    "is_provisional": false,
+    "all_real": true
+  },
+  "plan": {
+    "configurations": 45,
+    "input_kind": "master_plan"
+  },
+  "results_dir": "results\\pilot_real",
+  "output_dir": "C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results\\official",
+  "summary": {
+    "PASS": 30,
+    "WARNING": 3,
+    "FAIL": 6,
+    "NOT_CHECKED": 3,
+    "total": 42,
+    "critical_failures": 6,
+    "critical_not_checked": 3
+  },
+  "blocking_checks": [
+    "dep.i2.analytical_solution",
+    "dep.i2.calculate_rmse",
+    "dep.i2.check_energy_conservation",
+    "dep.i2.check_temperature_bounds",
+    "dep.i2.check_obstacle_insulation",
+    "dep.i2.run_convergence_study",
+    "results.energy_conservation",
+    "results.temperature_bounds",
+    "results.obstacle_insulation"
+  ],
+  "checks": [
+    {
+      "id": "dep.no_mocks",
+      "category": "dependencias_cientificas",
+      "description": "Ausencia de mocks en ejecucion oficial",
+      "status": "PASS",
+      "evidence": "origins={'simulation': 'real', 'metrics': 'real', 'validation': 'real'}; uses_provisional=False; all_real=True.",
+      "responsible": "I4",
+      "critical": true
+    },
+    {
+      "id": "dep.i1.simulator",
+      "category": "dependencias_cientificas",
+      "description": "I1: simulador y actualizacion funcionales (sin obstaculos y con obstaculos)",
+      "status": "PASS",
+      "evidence": "central_hot_region coincide con fixture reference_field; update_temperature conserva celda bloqueada; HeatSimulator.step avanza tiempo y mantiene valores finitos.",
+      "responsible": "I1",
+      "critical": true
+    },
+    {
+      "id": "dep.i1.obstacles",
+      "category": "dependencias_cientificas",
+      "description": "I1: generadores de obstaculos reproducibles y proteccion de region",
+      "status": "PASS",
+      "evidence": "random/grouped reproducen con semilla 42; ordered es determinista e ignora semilla; protected_region permanece libre.",
+      "responsible": "I1",
+      "critical": true
+    },
+    {
+      "id": "dep.i2.validate_config",
+      "category": "dependencias_cientificas",
+      "description": "I2: validate_config acepta validas y rechaza inestables/no cubicas",
+      "status": "PASS",
+      "evidence": "input_example y stable validos; unstable (r=0.2325>1/6) y celdas no cubicas rechazados sin excepciones.",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "dep.i2.analytical_solution",
+      "category": "dependencias_cientificas",
+      "description": "I2: solucion analitica de modos coseno disponible y funcional",
+      "status": "FAIL",
+      "evidence": "NotImplementedError: analytical_solution aun no esta implementado: responsabilidad de I2.",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "dep.i2.calculate_rmse",
+      "category": "dependencias_cientificas",
+      "description": "I2: calculate_rmse funcional sobre celdas libres",
+      "status": "FAIL",
+      "evidence": "NotImplementedError: calculate_rmse aun no esta implementado: responsabilidad de I2.",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "dep.i2.check_energy_conservation",
+      "category": "dependencias_cientificas",
+      "description": "I2: conservacion de energia disponible y funcional",
+      "status": "FAIL",
+      "evidence": "NotImplementedError: check_energy_conservation aun no esta implementado: responsabilidad de I2.",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "dep.i2.check_temperature_bounds",
+      "category": "dependencias_cientificas",
+      "description": "I2: limites termicos disponibles y funcionales",
+      "status": "FAIL",
+      "evidence": "NotImplementedError: check_temperature_bounds aun no esta implementado: responsabilidad de I2.",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "dep.i2.check_obstacle_insulation",
+      "category": "dependencias_cientificas",
+      "description": "I2: aislamiento de obstaculos disponible y funcional",
+      "status": "FAIL",
+      "evidence": "NotImplementedError: check_obstacle_insulation aun no esta implementado: responsabilidad de I2.",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "dep.i2.run_convergence_study",
+      "category": "dependencias_cientificas",
+      "description": "I2: estudio de convergencia disponible y funcional",
+      "status": "FAIL",
+      "evidence": "NotImplementedError: run_convergence_study aun no esta implementado: responsabilidad de I2.",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "dep.i3.metrics",
+      "category": "dependencias_cientificas",
+      "description": "I3: metricas espaciales, temporal, homogenizacion y difusividad efectiva verificadas",
+      "status": "PASS",
+      "evidence": "Valores de fixtures verificados (uniforme 20/0/0; dos niveles 40/800/10000; obstaculos 39.2/783.36/10000; t_hom=3.0; D_eff=2e-4, R2=1; ventana null -> None).",
+      "responsible": "I3",
+      "critical": true
+    },
+    {
+      "id": "dep.i5.analysis",
+      "category": "dependencias_cientificas",
+      "description": "I5: carga de resultados, estadisticas y tablas compatibles",
+      "status": "PASS",
+      "evidence": "load_results(fixtures): summary 45 filas; calculate_statistics y generate_comparison_tables funcionales.",
+      "responsible": "I5",
+      "critical": true
+    },
+    {
+      "id": "plan.expansion_45",
+      "category": "configuracion_experimental",
+      "description": "Plan oficial expande exactamente 45 configuraciones y 13 escenarios",
+      "status": "PASS",
+      "evidence": "configuraciones=45; escenarios=13; conteos={'none': 1, 'random': 20, 'ordered': 4, 'grouped': 20}.",
+      "responsible": "I4",
+      "critical": true
+    },
+    {
+      "id": "plan.ids_seeds",
+      "category": "configuracion_experimental",
+      "description": "Identificadores unicos, expansion reproducible y semillas 42-46",
+      "status": "PASS",
+      "evidence": "run_id unicos=45/45; expansion repetible=True; semillas estocasticas=True; ordered determinista=True.",
+      "responsible": "I4",
+      "critical": true
+    },
+    {
+      "id": "plan.physical_consistency",
+      "category": "configuracion_experimental",
+      "description": "Parametros fisicos, condiciones iniciales y frontera adiabatica consistentes",
+      "status": "PASS",
+      "evidence": "secciones comunes iguales en 45 configuraciones=True; adiabatic=True; central_hot_region 20/80 C=True.",
+      "responsible": "I4/I2",
+      "critical": true
+    },
+    {
+      "id": "plan.stability",
+      "category": "configuracion_experimental",
+      "description": "Cumplimiento de estabilidad numerica r = D*dt/dx^2 <= 1/6 via I2",
+      "status": "PASS",
+      "evidence": "valid_config en 45/45=True; r=[0.11625]; invalidas={}.",
+      "responsible": "I2/I4",
+      "critical": true
+    },
+    {
+      "id": "plan.geometry_coherent",
+      "category": "configuracion_experimental",
+      "description": "Coherencia domain_size / grid_shape / dx con celdas cubicas",
+      "status": "PASS",
+      "evidence": "geometrias unicas=[((25, 25, 25), (0.025, 0.025, 0.025), 0.001)]; coherente=True.",
+      "responsible": "I4/I2",
+      "critical": true
+    },
+    {
+      "id": "plan.evaluation_methodology",
+      "category": "configuracion_experimental",
+      "description": "Umbrales, horizonte, intervalos y metodologia de metricas coherentes con el contrato",
+      "status": "PASS",
+      "evidence": "max_time=2.0; dt=0.001; homogenization_threshold=0.01; metric_interval=1; snapshot_interval=50; fit_window=None.",
+      "responsible": "I3/I4",
+      "critical": true
+    },
+    {
+      "id": "plan.fit_window",
+      "category": "configuracion_experimental",
+      "description": "Ventana de ajuste de difusividad efectiva definida o explicitamente null",
+      "status": "WARNING",
+      "evidence": "effective_diffusivity_fit_window es null en el plan oficial: no se estima D_eff (permitido por metrics_spec; no invalida la ejecucion).",
+      "responsible": "I3/I4",
+      "critical": false
+    },
+    {
+      "id": "plan.design_density_distribution",
+      "category": "configuracion_experimental",
+      "description": "Densidades y distribuciones de obstaculos acordes al plan experimental",
+      "status": "PASS",
+      "evidence": "conteos por distribucion={'none': 1, 'random': 20, 'ordered': 4, 'grouped': 20}; densidades=[0.05, 0.1, 0.2, 0.3].",
+      "responsible": "I4",
+      "critical": true
+    },
+    {
+      "id": "geom.field_mask",
+      "category": "geometria_inicializacion",
+      "description": "Correspondencia campo/mascara y proteccion de la region caliente inicial",
+      "status": "PASS",
+      "evidence": "formas/tipo coherentes en 45 configuraciones=True; region caliente protegida y conteo esperado=True.",
+      "responsible": "I1/I4",
+      "critical": true
+    },
+    {
+      "id": "geom.density_target",
+      "category": "geometria_inicializacion",
+      "description": "Densidad real de obstaculos coincide con el objetivo contractual",
+      "status": "PASS",
+      "evidence": "Todas las mascaras cumplen objetivo exacto (round(density*N) acotado por celdas protegidas). random_05_seed42: actual=0.049984 solicitada=0.050; random_05_seed43: actual=0.049984 solicitada=0.050; random_05_seed44: actual=0.049984 solicitada=0.050; random_05_seed45: actual=0.049984 solicitada=0.050 ...",
+      "responsible": "I1/I4",
+      "critical": true
+    },
+    {
+      "id": "geom.reproducibility",
+      "category": "geometria_inicializacion",
+      "description": "Reproducibilidad de mascaras con la misma semilla y determinismo de ordered",
+      "status": "PASS",
+      "evidence": "mascaras regeneradas identicas para configuraciones verificadas=True.",
+      "responsible": "I1/I4",
+      "critical": true
+    },
+    {
+      "id": "geom.initial_energy",
+      "category": "geometria_inicializacion",
+      "description": "Energia termica inicial consistente entre escenarios comparables",
+      "status": "PASS",
+      "evidence": "exceso termico inicial sobre celdas libres (sum(T_libre-T_amb)) valores unicos=[7500.0].",
+      "responsible": "I1/I4",
+      "critical": true
+    },
+    {
+      "id": "geom.connectivity",
+      "category": "geometria_inicializacion",
+      "description": "Identificacion de regiones libres desconectadas y politica experimental",
+      "status": "WARNING",
+      "evidence": "29 configuraciones presentan >1 componente libre (ej.: {'grouped_05_seed43': 4, 'grouped_05_seed44': 2, 'grouped_05_seed45': 3, 'grouped_05_seed46': 3, 'grouped_10_seed42': 6}); los contratos no definen una politica de aceptacion/rechazo para regiones desconectadas, por lo que no se descartan automaticamente.",
+      "responsible": "I1/I4",
+      "critical": false
+    },
+    {
+      "id": "dep.interfaces_smoke",
+      "category": "resultados_numericos",
+      "description": "Compatibilidad efectiva I1-I3-I4 mediante ejecucion real de humo",
+      "status": "PASS",
+      "evidence": "run_experiment(5x6x7, max_time=0.003): status=completed; pasos=3; registros=3; snapshots=3; origenes={'simulation': 'real', 'metrics': 'real', 'validation': 'real'}.",
+      "responsible": "I4",
+      "critical": true
+    },
+    {
+      "id": "results.finite",
+      "category": "resultados_numericos",
+      "description": "Ausencia de NaN o infinitos en celdas libres y series temporales",
+      "status": "PASS",
+      "evidence": "snapshots finitos en celdas libres=True; registros temporales=3.",
+      "responsible": "I1/I3/I4",
+      "critical": true
+    },
+    {
+      "id": "results.energy_conservation",
+      "category": "resultados_numericos",
+      "description": "Conservacion de energia en celdas libres dentro de tolerancia de I2",
+      "status": "NOT_CHECKED",
+      "evidence": "No verificable: validation.check_energy_conservation no implementado (check_energy_conservation aun no esta implementado: responsabilidad de I2.).",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "results.temperature_bounds",
+      "category": "resultados_numericos",
+      "description": "Temperaturas dentro de limites fisicos iniciales",
+      "status": "NOT_CHECKED",
+      "evidence": "No verificable: validation.check_temperature_bounds no implementado (check_temperature_bounds aun no esta implementado: responsabilidad de I2.).",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "results.obstacle_insulation",
+      "category": "resultados_numericos",
+      "description": "Ausencia de transferencia termica a traves de obstaculos impermeables",
+      "status": "NOT_CHECKED",
+      "evidence": "No verificable: validation.check_obstacle_insulation no implementado (check_obstacle_insulation aun no esta implementado: responsabilidad de I2.).",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "results.variance_gradient_nonnegative",
+      "category": "resultados_numericos",
+      "description": "Varianza y magnitud del gradiente termico no negativas",
+      "status": "PASS",
+      "evidence": "min_varianza=37.9351; min_gradiente=2146.1.",
+      "responsible": "I3",
+      "critical": true
+    },
+    {
+      "id": "results.homogenization",
+      "category": "resultados_numericos",
+      "description": "Consistencia del tiempo de homogenizacion con el umbral y trato de no homogenizadas",
+      "status": "PASS",
+      "evidence": "umbral=0.01; I3 homogenization_time=None; summary homogenized=False, homogenization_time=None; trato no homogenizada preservado=True.",
+      "responsible": "I3/I4",
+      "critical": true
+    },
+    {
+      "id": "results.effective_diffusivity",
+      "category": "resultados_numericos",
+      "description": "Validez del intervalo de ajuste y calculo de difusividad efectiva segun I3",
+      "status": "PASS",
+      "evidence": "fit_window=None; I3 effective_diffusivity=None; summary=None.",
+      "responsible": "I3/I4",
+      "critical": true
+    },
+    {
+      "id": "results.stochastic_reproducibility",
+      "category": "resultados_numericos",
+      "description": "Reproducibilidad de una configuracion estocastica (misma semilla)",
+      "status": "PASS",
+      "evidence": "dos ejecuciones independientes con seed=42 producen summary/timeseries/snapshots identicos=True.",
+      "responsible": "I1/I3/I4",
+      "critical": true
+    },
+    {
+      "id": "files.export_roundtrip",
+      "category": "integridad_archivos",
+      "description": "Exportacion/reimportacion en memoria, NPZ comprimido y contrato de archivos",
+      "status": "PASS",
+      "evidence": "exportados ['summary.csv', 'timeseries.csv', 'configurations.json', 'metadata.json'] + snapshots/preflight_smoke.npz; np.load recupera arreglos identicos; I5 load_results devuelve summary(1) y timeseries(3); metadata provenance={'simulation': 'real', 'metrics': 'real', 'validation': 'real'}.",
+      "responsible": "I4/I5",
+      "critical": true
+    },
+    {
+      "id": "files.initial_final_intervals_smoke",
+      "category": "integridad_archivos",
+      "description": "Registro de estados inicial y final e intervalos en ejecucion de humo",
+      "status": "PASS",
+      "evidence": "iterations=[0, 2, 3]; snapshot_iterations=[0, 2, 3]; max_steps=3; metric_interval=2; snapshot_interval=2.",
+      "responsible": "I4",
+      "critical": true
+    },
+    {
+      "id": "files.time_ordering_intervals",
+      "category": "integridad_archivos",
+      "description": "Tiempos e iteraciones ordenados, estados inicial/final e intervalos de registro",
+      "status": "PASS",
+      "evidence": "metric_interval y dt coherentes con iteraciones/tiempos; baseline: n=2001, it=[0..2000], t_final=2",
+      "responsible": "I4/I5",
+      "critical": true
+    },
+    {
+      "id": "files.snapshots_correspondence",
+      "category": "integridad_archivos",
+      "description": "Correspondencia e integridad de snapshots NPZ con configuracion y ejecucion",
+      "status": "PASS",
+      "evidence": "7 snapshots verificados; baseline: snapshots=41 shape=(25, 25, 25)",
+      "responsible": "I4",
+      "critical": true
+    },
+    {
+      "id": "files.columns_units_i5",
+      "category": "integridad_archivos",
+      "description": "Columnas, unidades y tipos compatibles con I5; procedencia registrada",
+      "status": "PASS",
+      "evidence": "summary (7, 22), timeseries (14007, 9), configuraciones=7; I5 load_results OK; units=21; metadata origins={'simulation': 'real', 'metrics': 'real', 'validation': 'real'}; uses_provisional=False.",
+      "responsible": "I4/I5",
+      "critical": true
+    },
+    {
+      "id": "files.baseline_reference",
+      "category": "integridad_archivos",
+      "description": "Comparacion del caso base con reference_field de la segunda entrega",
+      "status": "PASS",
+      "evidence": "inicial exportado mean/var/grad=(20.48, 28.5696, 200); referencia=(20.48, 28.5696, 200); coincide=True. Diferencias de registro/finalizacion justificadas: el flujo oficial ejecuta horizonte completo max_time=2 s con stop_on_homogenization=false y registra cada paso/snapshot cada 50, mientras que la segunda entrega detenia por rango<0.5 C y no registraba todas las iteraciones.",
+      "responsible": "I1/I2/I3/I4",
+      "critical": true
+    },
+    {
+      "id": "files.storage_output",
+      "category": "integridad_archivos",
+      "description": "Espacio de almacenamiento suficiente y directorio de salida accesible",
+      "status": "PASS",
+      "evidence": "output_dir=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results\\official; ancestro=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results; accesible=True; libre=63261.7 MiB; requerido_estimado=529.9 MiB.",
+      "responsible": "I4",
+      "critical": true
+    },
+    {
+      "id": "files.code_version",
+      "category": "integridad_archivos",
+      "description": "Identificacion de la version del codigo utilizado",
+      "status": "WARNING",
+      "evidence": "commit=bf2dc710c70f2e87e4be6328c1ef041942037dfe; dirty=True; archivos_cambiados=20.",
+      "responsible": "I4",
+      "critical": false
+    }
+  ]
+}

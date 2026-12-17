@@ -3,6 +3,7 @@
 from .configuration import (
     DEFAULT_CONFIG_NAME,
     default_config,
+    expand_experiment_plan,
     get_default_config,
     get_default_configs,
     load_config,
@@ -30,13 +31,20 @@ from .exporter import (
     SNAPSHOT_KEYS,
     SUMMARY_COLUMNS,
     TIMESERIES_COLUMNS,
+    ProgressiveExporter,
+    ensure_output_available,
     export_results,
 )
 from .gui import launch
 from .runner import (
-    expand_experiment_plan,
     run_experiment,
     run_experiment_batch,
+)
+from .preflight import (
+    format_readiness_markdown,
+    is_ready,
+    run_preflight,
+    write_readiness_report,
 )
 from .session import ConfigurationError, SimulationSession, base_summary
 from .visualization import animate_temperature, plot_temperature_slice
@@ -67,10 +75,16 @@ __all__ = [
     "SimulationSession",
     "ConfigurationError",
     "base_summary",
+    "run_preflight",
+    "is_ready",
+    "format_readiness_markdown",
+    "write_readiness_report",
     "expand_experiment_plan",
     "run_experiment",
     "run_experiment_batch",
     "export_results",
+    "ProgressiveExporter",
+    "ensure_output_available",
     "launch",
     "plot_temperature_slice",
     "animate_temperature",

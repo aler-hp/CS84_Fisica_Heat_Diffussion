@@ -8,12 +8,16 @@ import numpy as np
 import pytest
 
 from experimentation import (
+    SNAPSHOT_KEYS,
+    SUMMARY_COLUMNS,
+    TIMESERIES_COLUMNS,
     ExperimentDependencies,
     default_real_dependencies,
     describe_dependencies,
     get_default_config,
     resolve_dependencies,
     run_experiment,
+    run_experiment_batch,
     set_resolution,
 )
 from mock_metrics import MockMetricsTracker
@@ -260,3 +264,294 @@ def test_run_experiment_execution_error_is_not_hidden_by_mocks(configs_dir, load
     assert "fallo de simulacion" in result["error"]
     assert result["timeseries"] == []
     assert result["snapshots"] is None
+
+
+# ---------------------------------------------------------------------------
+# Ejecucion automatizada por lotes (I4 V0.2)
+# ---------------------------------------------------------------------------
+
+
+def _reduced_plan(configs_dir, load_json, *, distributions=None, baseline_enabled=True):
+    plan = copy.deepcopy(load_json(configs_dir / "experiment_plan.json"))
+    plan["base"]["domain"] = {
+        "domain_size": [0.009, 0.009, 0.009],
+        "grid_shape": [9, 9, 9],
+    }
+    plan["base"]["initial_conditions"]["hot_region_size"] = [0.003, 0.003, 0.003]
+    plan["base"]["simulation"]["max_time"] = 0.01
+    plan["base"]["evaluation"]["metric_interval_steps"] = 1
+    plan["base"]["evaluation"]["snapshot_interval_steps"] = 5
+    if distributions is None:
+        distributions = [
+            {"name": "random", "repetitions": 2, "seeds": [42, 43]},
+            {"name": "ordered", "repetitions": 1, "seeds": [None]},
+            {"name": "grouped", "repetitions": 2, "seeds": [42, 43]},
+        ]
+    plan["design"] = {
+        "baseline": {
+            "enabled": baseline_enabled,
+            "run_id": "baseline",
+            "experiment_id": "baseline",
+        },
+        "densities": [0.10],
+        "distributions": distributions,
+    }
+    return plan
+
+
+def test_run_experiment_batch_expands_runs_and_reports_progress(configs_dir, load_json):
+    plan = _reduced_plan(configs_dir, load_json)
+    events = []
+    results = run_experiment_batch(
+        plan,
+        dependencies=_mock_dependencies(),
+        progress_callback=events.append,
+        verbose=False,
+    )
+
+    expected_ids = [
+        "baseline",
+        "random_10_seed42",
+        "random_10_seed43",
+        "ordered_10",
+        "grouped_10_seed42",
+        "grouped_10_seed43",
+    ]
+    assert len(results) == len(expected_ids) == 6
+    assert [result["summary"]["run_id"] for result in results] == expected_ids
+    assert all(result["summary"]["status"] == "completed" for result in results)
+
+    for result in results:
+        assert set(result) == {"config", "summary", "timeseries", "snapshots"}
+        assert set(result["summary"]) == set(SUMMARY_COLUMNS)
+        assert result["summary"]["final_time"] == pytest.approx(0.01)
+        assert result["summary"]["nx"] == 9
+        assert len(result["timeseries"]) == 11
+        assert set(result["timeseries"][0]) == set(TIMESERIES_COLUMNS)
+        assert set(result["snapshots"]) == set(SNAPSHOT_KEYS)
+        assert result["snapshots"]["temperature"].shape == (3, 9, 9, 9)
+        assert result["snapshots"]["iterations"].tolist() == [0, 5, 10]
+
+    # Los resultados y configuraciones quedan separados entre si.
+    results[0]["config"]["obstacles"]["density"] = 0.99
+    results[0]["summary"]["status"] = "mutado"
+    assert results[1]["config"]["obstacles"]["density"] == 0.10
+    assert results[1]["summary"]["status"] == "completed"
+
+    assert len(events) == 6
+    assert [event["index"] for event in events] == [1, 2, 3, 4, 5, 6]
+    assert [event["zero_based_index"] for event in events] == [0, 1, 2, 3, 4, 5]
+    assert all(event["total"] == 6 for event in events)
+    assert [event["run_id"] for event in events] == expected_ids
+    assert [event["status"] for event in events] == ["completed"] * 6
+    assert [event["completed"] for event in events] == [1, 2, 3, 4, 5, 6]
+    assert [event["failed"] for event in events] == [0] * 6
+    assert all(event["elapsed"] >= 0.0 for event in events)
+    assert all(event["result"] is results[index] for index, event in enumerate(events))
+    assert events[0]["dependencies"]["uses_provisional"] is True
+    assert events[0]["dependencies"]["origins"] == {
+        "simulation": "provisional",
+        "metrics": "provisional",
+        "validation": "provisional",
+    }
+
+
+def test_run_experiment_batch_reports_verbose_progress_and_provenance(
+    configs_dir, load_json, capsys
+):
+    plan = _reduced_plan(
+        configs_dir,
+        load_json,
+        baseline_enabled=True,
+        distributions=[{"name": "ordered", "repetitions": 1, "seeds": [None]}],
+    )
+    results = run_experiment_batch(plan, dependencies=_mock_dependencies(), verbose=True)
+    assert len(results) == 2
+    output = capsys.readouterr().out
+    assert "Dependencias del lote" in output
+    assert "uses_provisional=True" in output
+    assert "provisional" in output
+    assert "[1/2] baseline: completed" in output
+    assert "[2/2] ordered_10: completed" in output
+    assert "Lote finalizado: 2 completados, 0 fallidos (total=2)." in output
+
+    run_experiment_batch(plan, dependencies=_mock_dependencies(), verbose=False)
+    assert capsys.readouterr().out == ""
+
+
+def test_run_experiment_batch_continues_after_failed_simulation(configs_dir, load_json):
+    plan = _reduced_plan(
+        configs_dir,
+        load_json,
+        baseline_enabled=True,
+        distributions=[{"name": "ordered", "repetitions": 1, "seeds": [None]}],
+    )
+    plan["design"]["baseline"]["run_id"] = "bad_base"
+
+    class FailOnRunIdSimulator(MockHeatSimulator):
+        @classmethod
+        def from_config(cls, config):
+            if config.get("run_id") == "bad_base":
+                raise RuntimeError("fallo controlado")
+            return super().from_config(config)
+
+    dependencies = ExperimentDependencies(
+        simulator_cls=FailOnRunIdSimulator,
+        tracker_cls=MockMetricsTracker,
+        validate_fn=mock_validate_config,
+    )
+    events = []
+    results = run_experiment_batch(
+        plan,
+        dependencies=dependencies,
+        progress_callback=events.append,
+        verbose=False,
+    )
+
+    assert len(results) == 2
+    failed, completed = results
+    assert failed["summary"]["run_id"] == "bad_base"
+    assert failed["summary"]["status"] == "failed"
+    assert set(failed["summary"]) == set(SUMMARY_COLUMNS)
+    assert failed["timeseries"] == []
+    assert failed["snapshots"] is None
+    assert "fallo controlado" in failed["error"]
+    assert completed["summary"]["run_id"] == "ordered_10"
+    assert completed["summary"]["status"] == "completed"
+    assert completed["snapshots"] is not None
+
+    assert [event["status"] for event in events] == ["failed", "completed"]
+    assert [event["completed"] for event in events] == [0, 1]
+    assert [event["failed"] for event in events] == [1, 1]
+    assert "fallo controlado" in events[0]["error"]
+    assert events[1]["error"] is None
+
+
+def test_run_experiment_batch_isolates_unexpected_runner_exception(
+    configs_dir, load_json, monkeypatch
+):
+    import experimentation.runner as runner_module
+
+    plan = _reduced_plan(
+        configs_dir,
+        load_json,
+        baseline_enabled=True,
+        distributions=[{"name": "ordered", "repetitions": 1, "seeds": [None]}],
+    )
+    original_run = runner_module.run_experiment
+
+    def flaky_run(config, dependencies=None, **kwargs):
+        if config.get("run_id") == "baseline":
+            raise RuntimeError("excepcion inesperada")
+        return original_run(config, dependencies=dependencies, **kwargs)
+
+    monkeypatch.setattr(runner_module, "run_experiment", flaky_run)
+    events = []
+    results = run_experiment_batch(
+        plan,
+        dependencies=_mock_dependencies(),
+        progress_callback=events.append,
+        verbose=False,
+    )
+    assert [result["summary"]["status"] for result in results] == ["failed", "completed"]
+    assert "excepcion inesperada" in results[0]["error"]
+    assert results[0]["summary"]["run_id"] == "baseline"
+    assert set(results[0]["summary"]) == set(SUMMARY_COLUMNS)
+    assert results[0]["timeseries"] == []
+    assert results[0]["snapshots"] is None
+    assert [event["status"] for event in events] == ["failed", "completed"]
+
+
+def test_run_experiment_batch_accepts_expanded_list_and_dependencies(configs_dir, load_json):
+    config = _pilot_short(configs_dir, load_json)
+    second = copy.deepcopy(config)
+    second["run_id"] = "pilot_random_20_seed43"
+    second["obstacles"]["seed"] = 43
+    events = []
+    results = run_experiment_batch(
+        [config, second],
+        dependencies=_mock_dependencies(),
+        progress_callback=events.append,
+        verbose=False,
+    )
+    assert [result["summary"]["run_id"] for result in results] == [
+        "pilot_random_20_seed42",
+        "pilot_random_20_seed43",
+    ]
+    assert all(result["summary"]["status"] == "completed" for result in results)
+    assert [event["status"] for event in events] == ["completed", "completed"]
+    assert config["run_id"] == "pilot_random_20_seed42"
+
+
+def test_run_experiment_batch_rejects_invalid_plan_and_config_items(configs_dir, load_json):
+    with pytest.raises(ValueError):
+        run_experiment_batch({"base": {}}, verbose=False)
+    with pytest.raises(TypeError):
+        run_experiment_batch(["no_es_config"], verbose=False)
+    with pytest.raises(TypeError):
+        run_experiment_batch("plan_como_texto", verbose=False)  # type: ignore[arg-type]
+
+
+def test_run_experiment_batch_exports_progressively_with_failure(
+    configs_dir, load_json, tmp_path
+):
+    from analysis import load_results
+
+    plan = _reduced_plan(
+        configs_dir,
+        load_json,
+        baseline_enabled=True,
+        distributions=[{"name": "ordered", "repetitions": 1, "seeds": [None]}],
+    )
+    plan["design"]["baseline"]["run_id"] = "failed_baseline"
+
+    class FailOnRunIdSimulator(MockHeatSimulator):
+        @classmethod
+        def from_config(cls, config):
+            if config.get("run_id") == "failed_baseline":
+                raise RuntimeError("fallo de exportacion controlado")
+            return super().from_config(config)
+
+    dependencies = ExperimentDependencies(
+        simulator_cls=FailOnRunIdSimulator,
+        tracker_cls=MockMetricsTracker,
+        validate_fn=mock_validate_config,
+    )
+    output_dir = tmp_path / "batch_export"
+    results = run_experiment_batch(
+        plan,
+        dependencies=dependencies,
+        verbose=False,
+        export_dir=output_dir,
+        export_origin="synthetic",
+        progressive_export=True,
+        drop_snapshots_after_export=True,
+    )
+    assert [result["summary"]["status"] for result in results] == [
+        "failed",
+        "completed",
+    ]
+    # Los snapshots del resultado completado se exportaron y se liberaron en memoria.
+    assert all(result["snapshots"] is None for result in results)
+
+    loaded = load_results(output_dir)
+    assert loaded["summary"].shape[0] == 2
+    assert set(loaded["summary"]["status"]) == {"failed", "completed"}
+    assert loaded["metadata"]["origin"] == "synthetic"
+    assert loaded["metadata"]["dependencies"]["uses_provisional"] is True
+    assert loaded["metadata"]["uses_provisional"] is True
+    assert loaded["metadata"]["batch"] == {"total": 2, "completed": 1, "failed": 1}
+    snapshot_files = sorted((output_dir / "snapshots").glob("*.npz"))
+    assert [path.name for path in snapshot_files] == ["ordered_10.npz"]
+    assert len(loaded["timeseries"]) == 11
+
+    # No se sobrescribe un directorio con resultados previos sin autorizacion.
+    with pytest.raises(FileExistsError):
+        run_experiment_batch(
+            plan,
+            dependencies=dependencies,
+            verbose=False,
+            export_dir=output_dir,
+            export_origin="synthetic",
+            progressive_export=True,
+        )

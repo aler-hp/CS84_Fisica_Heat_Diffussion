@@ -109,10 +109,17 @@ def test_repository_structure_files_exist(root):
         "src/metrics/tracker.py",
         "src/experimentation/README.md",
         "src/experimentation/__init__.py",
+        "src/experimentation/__main__.py",
+        "src/experimentation/configuration.py",
+        "src/experimentation/dependencies.py",
+        "src/experimentation/session.py",
+        "src/experimentation/preflight.py",
         "src/experimentation/runner.py",
         "src/experimentation/exporter.py",
         "src/experimentation/visualization.py",
         "src/experimentation/gui.py",
+        "benchmarks/benchmark_batch.py",
+        "benchmarks/README.md",
         "src/analysis/README.md",
         "src/analysis/__init__.py",
         "src/analysis/statistics.py",
@@ -147,6 +154,12 @@ def test_repository_structure_files_exist(root):
         "tests/test_validation.py",
         "tests/test_metrics.py",
         "tests/test_experimentation.py",
+        "tests/test_configuration.py",
+        "tests/test_session.py",
+        "tests/test_runner.py",
+        "tests/test_exporter.py",
+        "tests/test_preflight.py",
+        "tests/test_cli.py",
         "tests/test_analysis.py",
         "tests/test_integration.py",
         "results/validation/.gitkeep",
@@ -390,3 +403,62 @@ def test_pytest_marks_pending_functionality_as_xfail_or_skip(root):
         assert "xfail(" in text
         assert "strict=True" in text
         assert token in text
+
+
+def test_pilot_real_export_is_compatible_with_i5_and_contract(root):
+    pilot_dir = root / "results" / "pilot_real"
+    if not pilot_dir.is_dir():
+        pytest.skip("results/pilot_real no generado en este entorno")
+    loaded = load_results(pilot_dir)
+    summary = loaded["summary"]
+    timeseries = loaded["timeseries"]
+    assert summary.shape[0] == 7
+    assert tuple(summary.columns) == SUMMARY_COLUMNS
+    assert tuple(timeseries.columns) == TIMESERIES_COLUMNS
+    assert timeseries.shape[0] == 7 * 2001
+    assert (summary["status"] == "completed").all()
+    assert len(loaded["configurations"]) == 7
+    assert [config["run_id"] for config in loaded["configurations"]] == list(summary["run_id"])
+    metadata = loaded["metadata"]
+    assert metadata["origin"] == "experimental"
+    assert metadata["uses_provisional"] is False
+    assert metadata["all_real"] is True
+    assert metadata["dependencies"]["origins"] == {
+        "simulation": "real",
+        "metrics": "real",
+        "validation": "real",
+    }
+    assert metadata["is_definitive"] is False
+    assert "piloto" in metadata["notes"].lower()
+    snapshot_files = sorted((pilot_dir / "snapshots").glob("*.npz"))
+    assert len(snapshot_files) == 7
+    for path in snapshot_files:
+        with np.load(path) as data:
+            assert set(data.files) == set(SNAPSHOT_KEYS)
+            assert data["temperature"].shape[1:] == (25, 25, 25)
+            assert data["mask"].shape == (25, 25, 25)
+            assert data["iterations"].tolist()[0] == 0
+            assert data["iterations"].tolist()[-1] == 2000
+    baseline = timeseries[timeseries["run_id"] == "baseline"].sort_values("iteration")
+    first = baseline.iloc[0]
+    assert first["temperature_mean"] == pytest.approx(20.48)
+    assert first["temperature_variance"] == pytest.approx(28.5696)
+    assert first["thermal_gradient"] == pytest.approx(200.0)
+
+
+def test_readiness_reports_exist_and_are_structured(root):
+    readiness_dir = root / "results" / "readiness"
+    json_path = readiness_dir / "readiness_report.json"
+    md_path = readiness_dir / "readiness_report.md"
+    if not json_path.is_file():
+        pytest.skip("results/readiness no generado en este entorno")
+    assert md_path.is_file()
+    report = json.loads(json_path.read_text(encoding="utf-8"))
+    assert report["decision"] in {"READY", "NOT_READY"}
+    assert report["format_version"] == "1.0"
+    assert report["summary"]["total"] == len(report["checks"])
+    allowed = {"PASS", "WARNING", "FAIL", "NOT_CHECKED"}
+    assert all(check["status"] in allowed for check in report["checks"])
+    markdown = md_path.read_text(encoding="utf-8")
+    assert "Informe de preparacion experimental" in markdown
+    assert report["decision"] in markdown

@@ -15,9 +15,13 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 DEFAULT_CONFIG_NAME = "baseline"
 DEFAULT_CONFIG_NAMES = ("baseline", "pilot")
 CONFIGS_DIR = Path(__file__).resolve().parents[2] / "configs"
+ALLOWED_PLAN_DISTRIBUTIONS = ("random", "ordered", "grouped")
+STOCHASTIC_DISTRIBUTIONS = ("random", "grouped")
 
 
 def _to_builtin(value: Any) -> Any:
@@ -399,6 +403,191 @@ def resize_grid(
 ) -> dict[str, Any]:
     """Alias de :func:`set_resolution`."""
     return set_resolution(config, nx=nx, ny=ny, nz=nz, dx=dx)
+
+
+def _ordered_config(config: Mapping[str, Any]) -> dict[str, Any]:
+    """Ordena las claves de una configuracion segun el contrato de entrada."""
+    order = [
+        "schema_version",
+        "experiment_id",
+        "run_id",
+        "domain",
+        "physics",
+        "simulation",
+        "initial_conditions",
+        "obstacles",
+        "evaluation",
+    ]
+    ordered = {key: copy.deepcopy(config[key]) for key in order if key in config}
+    for key, value in config.items():
+        if key not in ordered:
+            ordered[key] = copy.deepcopy(value)
+    return ordered
+
+
+def _density_label(density: float) -> str:
+    percentage = density * 100.0
+    if abs(percentage - round(percentage)) < 1e-9:
+        return f"{int(round(percentage)):02d}"
+    return f"{percentage:g}".replace(".", "p")
+
+
+def expand_experiment_plan(plan: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Expande dinamicamente un plan maestro en configuraciones individuales.
+
+    El plan debe contener ``base`` y ``design`` (ver
+    ``configs/experiment_plan.json``). ``design`` puede incluir ``baseline``,
+    ``densities`` y ``distributions`` con ``name``, ``repetitions`` y
+    ``seeds``; no hay configuraciones codificadas de forma fija, por lo que se
+    admiten planes reducidos o personalizados.
+
+    Para el plan maestro se generan exactamente ``1 + 4 * (5 + 1 + 5) = 45``
+    configuraciones individuales en 13 escenarios: caso base sin obstaculos,
+    densidades ``0.05/0.10/0.20/0.30`` con ``random`` (5 semillas 42-46),
+    ``ordered`` (determinista, sin semilla) y ``grouped`` (5 semillas 42-46).
+
+    Cada configuracion es una copia profunda independiente con la estructura
+    de ``contracts/input_example.json``; el plan original nunca se modifica.
+
+    Raises
+    ------
+    TypeError
+        Si ``plan`` no es un diccionario.
+    ValueError
+        Si faltan secciones, una distribucion no es valida, las repeticiones
+        no coinciden con las semillas o los ``run_id`` se repiten.
+    """
+    if not isinstance(plan, Mapping):
+        raise TypeError("plan debe ser un diccionario.")
+    base = plan.get("base")
+    design = plan.get("design")
+    if not isinstance(base, Mapping) or not isinstance(design, Mapping):
+        raise ValueError("El plan debe contener los objetos 'base' y 'design'.")
+
+    base_config = copy.deepcopy(dict(base))
+    if "domain" not in base_config or "initial_conditions" not in base_config:
+        raise ValueError("'base' debe incluir al menos domain e initial_conditions.")
+    protect_hot = bool(
+        base_config.get("obstacles", {}).get("protect_hot_region", True)
+    )
+    base_experiment_id = str(base_config.get("experiment_id", "factorial"))
+
+    configs: list[dict[str, Any]] = []
+
+    baseline = design.get("baseline", {})
+    if not isinstance(baseline, Mapping):
+        raise ValueError("'design.baseline' debe ser un objeto.")
+    if baseline.get("enabled", True):
+        config = copy.deepcopy(base_config)
+        config["experiment_id"] = str(
+            baseline.get("experiment_id", "baseline")
+        )
+        config["run_id"] = str(baseline.get("run_id", "baseline"))
+        config["obstacles"] = {
+            "distribution": "none",
+            "density": 0.0,
+            "seed": None,
+            "protect_hot_region": protect_hot,
+        }
+        configs.append(_ordered_config(config))
+
+    densities = design.get("densities", [])
+    distributions = design.get("distributions", [])
+    if not isinstance(densities, Sequence) or isinstance(densities, (str, bytes)):
+        raise ValueError("'design.densities' debe ser una lista.")
+    if not isinstance(distributions, Sequence) or isinstance(
+        distributions, (str, bytes)
+    ):
+        raise ValueError("'design.distributions' debe ser una lista.")
+
+    for density_raw in densities:
+        if isinstance(density_raw, bool) or not isinstance(
+            density_raw, (int, float, np.number)
+        ):
+            raise ValueError("Cada densidad debe ser numerica.")
+        density = float(density_raw)
+        if not 0.0 <= density <= 1.0:
+            raise ValueError("Las densidades deben ser fracciones en [0, 1].")
+        label = _density_label(density)
+
+        for spec in distributions:
+            if not isinstance(spec, Mapping):
+                raise ValueError("Cada distribucion debe ser un objeto.")
+            name = str(spec.get("name", ""))
+            if name not in ALLOWED_PLAN_DISTRIBUTIONS:
+                raise ValueError(
+                    f"Distribucion no soportada en el plan: {name!r}."
+                )
+            seeds = spec.get("seeds")
+            repetitions = spec.get(
+                "repetitions", len(seeds) if seeds is not None else None
+            )
+            if seeds is None:
+                if name == "ordered":
+                    if not isinstance(repetitions, int) or repetitions < 1:
+                        raise ValueError(
+                            "La distribucion 'ordered' requiere repetitions >= 1."
+                        )
+                    seeds = [None] * repetitions
+                else:
+                    raise ValueError(
+                        f"La distribucion '{name}' requiere una lista 'seeds'."
+                    )
+            if not isinstance(seeds, Sequence) or isinstance(seeds, (str, bytes)):
+                raise ValueError("'seeds' debe ser una lista.")
+            if repetitions is None:
+                repetitions = len(seeds)
+            if (
+                isinstance(repetitions, bool)
+                or not isinstance(repetitions, int)
+                or repetitions != len(seeds)
+            ):
+                raise ValueError(
+                    f"'{name}': repetitions ({repetitions!r}) debe coincidir "
+                    f"con el numero de semillas ({len(seeds)})."
+                )
+
+            for seed in seeds:
+                if name in STOCHASTIC_DISTRIBUTIONS:
+                    if seed is None or isinstance(seed, bool) or not isinstance(
+                        seed, (int, np.integer)
+                    ):
+                        raise ValueError(
+                            f"La distribucion '{name}' requiere semillas enteras."
+                        )
+                    seed_value: int | None = int(seed)
+                    run_id = f"{name}_{label}_seed{seed_value}"
+                else:
+                    if seed is not None and (
+                        isinstance(seed, bool)
+                        or not isinstance(seed, (int, np.integer))
+                    ):
+                        raise ValueError(
+                            "La semilla de 'ordered' debe ser null o entera."
+                        )
+                    seed_value = None if seed is None else int(seed)
+                    run_id = (
+                        f"{name}_{label}"
+                        if seed_value is None
+                        else f"{name}_{label}_seed{seed_value}"
+                    )
+                config = copy.deepcopy(base_config)
+                config["experiment_id"] = base_experiment_id
+                config["run_id"] = run_id
+                config["obstacles"] = {
+                    "distribution": name,
+                    "density": density,
+                    "seed": seed_value,
+                    "protect_hot_region": protect_hot,
+                }
+                configs.append(_ordered_config(config))
+
+    run_ids = [config["run_id"] for config in configs]
+    if len(set(run_ids)) != len(run_ids):
+        raise ValueError(
+            "El plan genera run_id duplicados; revise densidades y semillas."
+        )
+    return configs
 
 
 def validate_configuration(

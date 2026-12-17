@@ -1,0 +1,71 @@
+{
+  "format_version": "1.0",
+  "schema_version": "1.0",
+  "origin": "experimental",
+  "generated_at": "2026-12-16T23:53:50.159161+00:00",
+  "result_count": 7,
+  "units": {
+    "time": "s",
+    "final_time": "s",
+    "homogenization_time": "s",
+    "dx": "m",
+    "dt": "s",
+    "diffusivity": "m^2/s",
+    "effective_diffusivity": "m^2/s",
+    "temperature_mean": "degC",
+    "temperature_min": "degC",
+    "temperature_max": "degC",
+    "temperature": "degC",
+    "temperature_variance": "K^2",
+    "initial_variance": "K^2",
+    "final_variance": "K^2",
+    "thermal_gradient": "K/m",
+    "final_gradient": "K/m",
+    "mean_squared_displacement": "m^2",
+    "homogenization_threshold": "K^2",
+    "density_requested": "fraction [0, 1]",
+    "density_actual": "fraction [0, 1]",
+    "effective_diffusivity_r2": "adimensional"
+  },
+  "files": {
+    "summary": "summary.csv",
+    "timeseries": "timeseries.csv",
+    "configurations": "configurations.json",
+    "snapshots": "snapshots/<run_id>.npz"
+  },
+  "snapshot_keys": [
+    "temperature",
+    "mask",
+    "times",
+    "iterations"
+  ],
+  "dependencies": {
+    "components": {
+      "simulation": "simulation.simulator.HeatSimulator",
+      "metrics": "metrics.tracker.MetricsTracker",
+      "validation": "validation.verification.validate_config"
+    },
+    "origins": {
+      "simulation": "real",
+      "metrics": "real",
+      "validation": "real"
+    },
+    "uses_provisional": false,
+    "is_provisional": false,
+    "all_real": true,
+    "provided": true
+  },
+  "uses_provisional": false,
+  "all_real": true,
+  "notes": "Lote piloto de 7 simulaciones con componentes reales disponibles (I1, I3 y validate_config de I2 parcial). No es el lote oficial de 45 simulaciones ni evidencia cientifica definitiva.",
+  "dataset": "pilot_v0_2_1",
+  "description": "Lote piloto de 7 simulaciones (V0.2.1) exportado como caso de prueba de I4 V0.3.",
+  "is_definitive": false,
+  "validation_scope": "I2 parcial: solo validate_config; validacion fisica completa pendiente.",
+  "scope_note": "No es el lote oficial de 45 simulaciones ni evidencia cientifica definitiva.",
+  "batch": {
+    "total": 7,
+    "completed": 7,
+    "failed": 0
+  }
+}
