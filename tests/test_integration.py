@@ -449,11 +449,14 @@ def test_readiness_reports_exist_and_are_structured(root):
         pytest.skip("results/readiness no generado en este entorno")
     assert md_path.is_file()
     report = json.loads(json_path.read_text(encoding="utf-8"))
-    assert report["decision"] in {"READY", "NOT_READY"}
+    assert report["decision"] == "READY"
+    assert report["blocking_checks"] == []
+    assert report["summary"]["FAIL"] == 0
+    assert report["summary"]["NOT_CHECKED"] == 0
     assert report["format_version"] == "1.0"
     assert report["summary"]["total"] == len(report["checks"])
     allowed = {"PASS", "WARNING", "FAIL", "NOT_CHECKED"}
     assert all(check["status"] in allowed for check in report["checks"])
     markdown = md_path.read_text(encoding="utf-8")
     assert "Informe de preparacion experimental" in markdown
-    assert report["decision"] in markdown
+    assert "READY" in markdown

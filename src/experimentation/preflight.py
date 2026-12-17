@@ -576,29 +576,58 @@ def _check_i2(builder: _ReportBuilder) -> None:
 
     def check_convergence() -> None:
         from validation import run_convergence_study
-        from .configuration import get_default_config, set_resolution, update_config
+        from .configuration import get_default_config, update_config
 
+        # Mismo dominio fisico (0.01^3 m) con refinamiento dx/dt y caja
+        # caliente alineada/centrada: 5^3 (dx=0.002), 10^3 (0.001), 20^3 (0.0005).
         base = get_default_config("baseline")
         configs = []
-        for n in (5, 7, 9):
-            cfg = set_resolution(base, n, n, n, dx=0.001)
+        for n, dt in ((5, 0.002), (10, 0.0005), (20, 0.000125)):
             cfg = update_config(
-                cfg,
+                base,
                 {
                     "run_id": f"preflight_convergence_{n}",
-                    "simulation.max_time": 0.002,
+                    "domain": {
+                        "domain_size": [0.01, 0.01, 0.01],
+                        "grid_shape": [n, n, n],
+                    },
+                    "simulation.dt": dt,
+                    "simulation.max_time": 0.01,
+                    "initial_conditions.hot_region_size": [0.002, 0.002, 0.002],
                     "evaluation.snapshot_interval_steps": None,
                 },
             )
             configs.append(cfg)
-        result = run_convergence_study(configs, times=[0.001, 0.002])
+        result = run_convergence_study(configs, times=[0.01])
         assert isinstance(result, dict) and result
+        resolutions = result.get("resolutions")
+        orders = result.get("observed_orders")
+        assert isinstance(resolutions, list) and len(resolutions) == 3
+        rmse_values = [float(row["rmse"]) for row in resolutions]
+        assert all(math.isfinite(value) and value > 0.0 for value in rmse_values)
+        assert rmse_values[0] > rmse_values[1] > rmse_values[2]
+        assert isinstance(orders, list) and len(orders) == 2
+        assert all(
+            order is not None
+            and math.isfinite(float(order))
+            and float(order) > 0.0
+            for order in orders
+        )
+        evidence_extra = ""
+        summary_path = ROOT / "results" / "validation" / "summary.json"
+        if summary_path.is_file():
+            validation_summary = _load_json(summary_path)
+            if not validation_summary.get("passed", False):
+                raise AssertionError(
+                    "results/validation/summary.json no acredita validacion superada."
+                )
+            evidence_extra = "; results/validation/summary.json passed=True"
         builder.add(
             "dep.i2.run_convergence_study",
             category,
             "I2: estudio de convergencia disponible y funcional",
             PASS,
-            f"run_convergence_study con configuraciones 5^3/7^3/9^3 retorna dict con claves: {sorted(result)[:8]}.",
+            f"run_convergence_study (dominio comun 0.01 m; mallas 5^3/10^3/20^3): rmse={rmse_values}; ordenes={orders}{evidence_extra}.",
             "I2",
         )
 
@@ -1402,6 +1431,42 @@ def _run_smoke(
             "results.obstacle_insulation",
             category,
             "Ausencia de transferencia termica a traves de obstaculos impermeables",
+            FAIL,
+            f"{type(exc).__name__}: {exc}",
+            "I2",
+        )
+
+    def check_isolation_study() -> None:
+        from validation.scenarios import isolation_study
+
+        rows = isolation_study()
+        assert isinstance(rows, list) and len(rows) >= 1
+        passed = all(bool(row.get("passed", False)) for row in rows)
+        builder.add(
+            "results.isolation_study",
+            category,
+            "Aislamiento fuerte I2: barrera completa por eje, valor bloqueado y control sin barrera",
+            PASS if passed else FAIL,
+            f"validation.scenarios.isolation_study: ejes={[row.get('axis') for row in rows]}; passed={[row.get('passed') for row in rows]}; control_sin_barrera={[round(float(row.get('control_without_barrier_change', 0.0)), 6) for row in rows]}.",
+            "I2",
+        )
+
+    try:
+        check_isolation_study()
+    except NotImplementedError as exc:
+        builder.add(
+            "results.isolation_study",
+            category,
+            "Aislamiento fuerte I2 mediante barreras completas",
+            NOT_CHECKED,
+            f"No verificable: validation.scenarios.isolation_study no implementado ({exc}).",
+            "I2",
+        )
+    except Exception as exc:  # noqa: BLE001
+        builder.add(
+            "results.isolation_study",
+            category,
+            "Aislamiento fuerte I2 mediante barreras completas",
             FAIL,
             f"{type(exc).__name__}: {exc}",
             "I2",

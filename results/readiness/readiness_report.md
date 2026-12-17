@@ -1,19 +1,19 @@
 # Informe de preparacion experimental (I4 V0.4)
 
-- **Decision global**: **NOT_READY**
+- **Decision global**: **READY**
 - **Modo**: `official`
-- **Generado**: `2026-12-17T00:05:15.489250+00:00`
-- **Version de codigo**: `bf2dc710c70f` (dirty=True)
+- **Generado**: `2026-12-17T00:44:59.796769+00:00`
+- **Version de codigo**: `9d812911eeb6` (dirty=True)
 
 ## Resumen
 
 | Estado | Cantidad |
 |---|---:|
-| PASS | 30 |
+| PASS | 40 |
 | WARNING | 3 |
-| FAIL | 6 |
-| NOT_CHECKED | 3 |
-| **Total** | **42** |
+| FAIL | 0 |
+| NOT_CHECKED | 0 |
+| **Total** | **43** |
 
 ## Dependencias
 
@@ -24,15 +24,7 @@
 
 ## Bloqueos
 
-- `dep.i2.analytical_solution` (FAIL): I2: solucion analitica de modos coseno disponible y funcional — NotImplementedError: analytical_solution aun no esta implementado: responsabilidad de I2.
-- `dep.i2.calculate_rmse` (FAIL): I2: calculate_rmse funcional sobre celdas libres — NotImplementedError: calculate_rmse aun no esta implementado: responsabilidad de I2.
-- `dep.i2.check_energy_conservation` (FAIL): I2: conservacion de energia disponible y funcional — NotImplementedError: check_energy_conservation aun no esta implementado: responsabilidad de I2.
-- `dep.i2.check_temperature_bounds` (FAIL): I2: limites termicos disponibles y funcionales — NotImplementedError: check_temperature_bounds aun no esta implementado: responsabilidad de I2.
-- `dep.i2.check_obstacle_insulation` (FAIL): I2: aislamiento de obstaculos disponible y funcional — NotImplementedError: check_obstacle_insulation aun no esta implementado: responsabilidad de I2.
-- `dep.i2.run_convergence_study` (FAIL): I2: estudio de convergencia disponible y funcional — NotImplementedError: run_convergence_study aun no esta implementado: responsabilidad de I2.
-- `results.energy_conservation` (NOT_CHECKED): Conservacion de energia en celdas libres dentro de tolerancia de I2 — No verificable: validation.check_energy_conservation no implementado (check_energy_conservation aun no esta implementado: responsabilidad de I2.).
-- `results.temperature_bounds` (NOT_CHECKED): Temperaturas dentro de limites fisicos iniciales — No verificable: validation.check_temperature_bounds no implementado (check_temperature_bounds aun no esta implementado: responsabilidad de I2.).
-- `results.obstacle_insulation` (NOT_CHECKED): Ausencia de transferencia termica a traves de obstaculos impermeables — No verificable: validation.check_obstacle_insulation no implementado (check_obstacle_insulation aun no esta implementado: responsabilidad de I2.).
+- Ninguno.
 
 ## Comprobaciones
 
@@ -42,12 +34,12 @@
 | `dep.i1.simulator` | dependencias_cientificas | I1: simulador y actualizacion funcionales (sin obstaculos y con obstaculos) | **PASS** | si | I1 | central_hot_region coincide con fixture reference_field; update_temperature conserva celda bloqueada; HeatSimulator.step avanza tiempo y mantiene valores finitos. |
 | `dep.i1.obstacles` | dependencias_cientificas | I1: generadores de obstaculos reproducibles y proteccion de region | **PASS** | si | I1 | random/grouped reproducen con semilla 42; ordered es determinista e ignora semilla; protected_region permanece libre. |
 | `dep.i2.validate_config` | dependencias_cientificas | I2: validate_config acepta validas y rechaza inestables/no cubicas | **PASS** | si | I2 | input_example y stable validos; unstable (r=0.2325>1/6) y celdas no cubicas rechazados sin excepciones. |
-| `dep.i2.analytical_solution` | dependencias_cientificas | I2: solucion analitica de modos coseno disponible y funcional | **FAIL** | si | I2 | NotImplementedError: analytical_solution aun no esta implementado: responsabilidad de I2. |
-| `dep.i2.calculate_rmse` | dependencias_cientificas | I2: calculate_rmse funcional sobre celdas libres | **FAIL** | si | I2 | NotImplementedError: calculate_rmse aun no esta implementado: responsabilidad de I2. |
-| `dep.i2.check_energy_conservation` | dependencias_cientificas | I2: conservacion de energia disponible y funcional | **FAIL** | si | I2 | NotImplementedError: check_energy_conservation aun no esta implementado: responsabilidad de I2. |
-| `dep.i2.check_temperature_bounds` | dependencias_cientificas | I2: limites termicos disponibles y funcionales | **FAIL** | si | I2 | NotImplementedError: check_temperature_bounds aun no esta implementado: responsabilidad de I2. |
-| `dep.i2.check_obstacle_insulation` | dependencias_cientificas | I2: aislamiento de obstaculos disponible y funcional | **FAIL** | si | I2 | NotImplementedError: check_obstacle_insulation aun no esta implementado: responsabilidad de I2. |
-| `dep.i2.run_convergence_study` | dependencias_cientificas | I2: estudio de convergencia disponible y funcional | **FAIL** | si | I2 | NotImplementedError: run_convergence_study aun no esta implementado: responsabilidad de I2. |
+| `dep.i2.analytical_solution` | dependencias_cientificas | I2: solucion analitica de modos coseno disponible y funcional | **PASS** | si | I2 | analytical_solution retorna forma (2,8,8,8) float64 finita. |
+| `dep.i2.calculate_rmse` | dependencias_cientificas | I2: calculate_rmse funcional sobre celdas libres | **PASS** | si | I2 | calculate_rmse(campo uniforme, si mismo) = 0.0. |
+| `dep.i2.check_energy_conservation` | dependencias_cientificas | I2: conservacion de energia disponible y funcional | **PASS** | si | I2 | check_energy_conservation(campo, mismo campo)=True. |
+| `dep.i2.check_temperature_bounds` | dependencias_cientificas | I2: limites termicos disponibles y funcionales | **PASS** | si | I2 | check_temperature_bounds(campo,20,80)=True. |
+| `dep.i2.check_obstacle_insulation` | dependencias_cientificas | I2: aislamiento de obstaculos disponible y funcional | **PASS** | si | I2 | check_obstacle_insulation(barrier,barrier)=True. |
+| `dep.i2.run_convergence_study` | dependencias_cientificas | I2: estudio de convergencia disponible y funcional | **PASS** | si | I2 | run_convergence_study (dominio comun 0.01 m; mallas 5^3/10^3/20^3): rmse=[0.38763449848255205, 0.07278097047484958, 0.01617686100653804]; ordenes=[2.4130637790674476, 2.169629597242639]; results/validation/summary.json passed=True. |
 | `dep.i3.metrics` | dependencias_cientificas | I3: metricas espaciales, temporal, homogenizacion y difusividad efectiva verificadas | **PASS** | si | I3 | Valores de fixtures verificados (uniforme 20/0/0; dos niveles 40/800/10000; obstaculos 39.2/783.36/10000; t_hom=3.0; D_eff=2e-4, R2=1; ventana null -> None). |
 | `dep.i5.analysis` | dependencias_cientificas | I5: carga de resultados, estadisticas y tablas compatibles | **PASS** | si | I5 | load_results(fixtures): summary 45 filas; calculate_statistics y generate_comparison_tables funcionales. |
 | `plan.expansion_45` | configuracion_experimental | Plan oficial expande exactamente 45 configuraciones y 13 escenarios | **PASS** | si | I4 | configuraciones=45; escenarios=13; conteos={'none': 1, 'random': 20, 'ordered': 4, 'grouped': 20}. |
@@ -65,9 +57,10 @@
 | `geom.connectivity` | geometria_inicializacion | Identificacion de regiones libres desconectadas y politica experimental | **WARNING** | no | I1/I4 | 29 configuraciones presentan >1 componente libre (ej.: {'grouped_05_seed43': 4, 'grouped_05_seed44': 2, 'grouped_05_seed45': 3, 'grouped_05_seed46': 3, 'grouped_10_seed42': 6}); los contratos no definen una politica de aceptacion/rechazo para regiones desconectadas, por lo que no se descartan automaticamente. |
 | `dep.interfaces_smoke` | resultados_numericos | Compatibilidad efectiva I1-I3-I4 mediante ejecucion real de humo | **PASS** | si | I4 | run_experiment(5x6x7, max_time=0.003): status=completed; pasos=3; registros=3; snapshots=3; origenes={'simulation': 'real', 'metrics': 'real', 'validation': 'real'}. |
 | `results.finite` | resultados_numericos | Ausencia de NaN o infinitos en celdas libres y series temporales | **PASS** | si | I1/I3/I4 | snapshots finitos en celdas libres=True; registros temporales=3. |
-| `results.energy_conservation` | resultados_numericos | Conservacion de energia en celdas libres dentro de tolerancia de I2 | **NOT_CHECKED** | si | I2 | No verificable: validation.check_energy_conservation no implementado (check_energy_conservation aun no esta implementado: responsabilidad de I2.). |
-| `results.temperature_bounds` | resultados_numericos | Temperaturas dentro de limites fisicos iniciales | **NOT_CHECKED** | si | I2 | No verificable: validation.check_temperature_bounds no implementado (check_temperature_bounds aun no esta implementado: responsabilidad de I2.). |
-| `results.obstacle_insulation` | resultados_numericos | Ausencia de transferencia termica a traves de obstaculos impermeables | **NOT_CHECKED** | si | I2 | No verificable: validation.check_obstacle_insulation no implementado (check_obstacle_insulation aun no esta implementado: responsabilidad de I2.). |
+| `results.energy_conservation` | resultados_numericos | Conservacion de energia en celdas libres dentro de tolerancia de I2 | **PASS** | si | I2 | check_energy_conservation: passed=True; error_abs=0.0; tolerancia=4.3600000000000004e-07; mensaje=Suma térmica conservada.. |
+| `results.temperature_bounds` | resultados_numericos | Temperaturas dentro de limites fisicos iniciales (principio del maximo) | **PASS** | si | I2 | check_temperature_bounds: passed=True; min=20.0; max=56.9434944921875; limites=[20,80]. |
+| `results.obstacle_insulation` | resultados_numericos | Ausencia de transferencia termica a traves de obstaculos impermeables | **PASS** | si | I2 | check_obstacle_insulation: passed=True; celdas_bloqueadas=21; cambio_max=0.0. |
+| `results.isolation_study` | resultados_numericos | Aislamiento fuerte I2: barrera completa por eje, valor bloqueado y control sin barrera | **PASS** | si | I2 | validation.scenarios.isolation_study: ejes=['x', 'y', 'z']; passed=[True, True, True]; control_sin_barrera=[33.760056, 33.760056, 33.760056]. |
 | `results.variance_gradient_nonnegative` | resultados_numericos | Varianza y magnitud del gradiente termico no negativas | **PASS** | si | I3 | min_varianza=37.9351; min_gradiente=2146.1. |
 | `results.homogenization` | resultados_numericos | Consistencia del tiempo de homogenizacion con el umbral y trato de no homogenizadas | **PASS** | si | I3/I4 | umbral=0.01; I3 homogenization_time=None; summary homogenized=False, homogenization_time=None; trato no homogenizada preservado=True. |
 | `results.effective_diffusivity` | resultados_numericos | Validez del intervalo de ajuste y calculo de difusividad efectiva segun I3 | **PASS** | si | I3/I4 | fit_window=None; I3 effective_diffusivity=None; summary=None. |
@@ -78,6 +71,6 @@
 | `files.snapshots_correspondence` | integridad_archivos | Correspondencia e integridad de snapshots NPZ con configuracion y ejecucion | **PASS** | si | I4 | 7 snapshots verificados; baseline: snapshots=41 shape=(25, 25, 25) |
 | `files.columns_units_i5` | integridad_archivos | Columnas, unidades y tipos compatibles con I5; procedencia registrada | **PASS** | si | I4/I5 | summary (7, 22), timeseries (14007, 9), configuraciones=7; I5 load_results OK; units=21; metadata origins={'simulation': 'real', 'metrics': 'real', 'validation': 'real'}; uses_provisional=False. |
 | `files.baseline_reference` | integridad_archivos | Comparacion del caso base con reference_field de la segunda entrega | **PASS** | si | I1/I2/I3/I4 | inicial exportado mean/var/grad=(20.48, 28.5696, 200); referencia=(20.48, 28.5696, 200); coincide=True. Diferencias de registro/finalizacion justificadas: el flujo oficial ejecuta horizonte completo max_time=2 s con stop_on_homogenization=false y registra cada paso/snapshot cada 50, mientras que la segunda entrega detenia por rango<0.5 C y no registraba todas las iteraciones. |
-| `files.storage_output` | integridad_archivos | Espacio de almacenamiento suficiente y directorio de salida accesible | **PASS** | si | I4 | output_dir=C:\Users\Alexander\Desktop\Code\Fisica\heat_difussion_modular\results\official; ancestro=C:\Users\Alexander\Desktop\Code\Fisica\heat_difussion_modular\results; accesible=True; libre=63261.7 MiB; requerido_estimado=529.9 MiB. |
-| `files.code_version` | integridad_archivos | Identificacion de la version del codigo utilizado | **WARNING** | no | I4 | commit=bf2dc710c70f2e87e4be6328c1ef041942037dfe; dirty=True; archivos_cambiados=20. |
+| `files.storage_output` | integridad_archivos | Espacio de almacenamiento suficiente y directorio de salida accesible | **PASS** | si | I4 | output_dir=C:\Users\Alexander\Desktop\Code\Fisica\heat_difussion_modular\results\official; ancestro=C:\Users\Alexander\Desktop\Code\Fisica\heat_difussion_modular\results; accesible=True; libre=63101.1 MiB; requerido_estimado=529.9 MiB. |
+| `files.code_version` | integridad_archivos | Identificacion de la version del codigo utilizado | **WARNING** | no | I4 | commit=9d812911eeb6817272976170431b5eebd4918797; dirty=True; archivos_cambiados=5. |
 

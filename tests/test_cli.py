@@ -46,7 +46,7 @@ def test_cli_module_help_runs(root):
     assert "--check-only" in completed.stdout
 
 
-def test_cli_check_only_official_plan_writes_reports_and_returns_nonzero(tmp_path, capsys):
+def test_cli_check_only_official_plan_writes_reports_and_returns_ready(tmp_path, capsys):
     report_dir = tmp_path / "readiness"
     code = main(
         [
@@ -57,18 +57,20 @@ def test_cli_check_only_official_plan_writes_reports_and_returns_nonzero(tmp_pat
             str(report_dir),
         ]
     )
-    assert code == 1
+    assert code == 0
     json_path = report_dir / "readiness_report.json"
     md_path = report_dir / "readiness_report.md"
     assert json_path.is_file() and md_path.is_file()
     report = json.loads(json_path.read_text(encoding="utf-8"))
-    assert report["decision"] == "NOT_READY"
-    assert any(
-        check["id"] == "dep.i2.analytical_solution" and check["status"] == "FAIL"
+    assert report["decision"] == "READY"
+    assert report["blocking_checks"] == []
+    assert all(
+        check["status"] == "PASS"
         for check in report["checks"]
+        if check["id"].startswith("dep.i2.")
     )
     output = capsys.readouterr().out
-    assert "Preflight: NOT_READY" in output
+    assert "Preflight: READY" in output
     assert "Informe JSON" in output
     assert "readiness_report.json" in output
 

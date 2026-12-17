@@ -17,10 +17,11 @@ estadístico nuevo ni ejecuta automáticamente las 45 simulaciones oficiales.
 - **I1 — `src/simulation/`**: implementado. `HeatSimulator`,
   `generate_obstacles`, `central_hot_region` y `update_temperature` están
   disponibles, incluidas mallas rectangulares con celdas cúbicas y obstáculos.
-- **I2 — `src/validation/`**: parcialmente implementado. `validate_config` está
-  disponible y se usa por defecto para validar configuraciones; el resto de
-  funciones (`analytical_solution`, `calculate_rmse`, comprobaciones físicas y
-  `run_convergence_study`) siguen pendientes con `NotImplementedError`.
+- **I2 — `src/validation/`**: implementado. `validate_config`,
+  `analytical_solution`, `calculate_rmse`, `check_energy_conservation`,
+  `check_temperature_bounds`, `check_obstacle_insulation` y
+  `run_convergence_study` están disponibles y verificados; la evidencia real de
+  validación está en `results/validation/`.
 - **I3 — `src/metrics/`**: implementado. `MetricsTracker` y las métricas
   espaciales/temporales están disponibles y se usan por defecto.
 
@@ -112,9 +113,9 @@ GUI. **La GUI no es necesaria para ejecutar simulaciones individuales.**
    descripción, estado, evidencia y responsable por comprobación.
 4. Lote piloto de integración real en `results/pilot_real/` (7 simulaciones,
    sin repeticiones de benchmark) y compatibilidad con I5.
-5. Si I2 sigue incompleto (validación analítica, conservación, límites,
-   aislamiento y convergencia), el preflight debe declarar `NOT_READY` y no
-   autorizar las 45 simulaciones oficiales.
+5. El preflight debe declarar `NOT_READY` y bloquear las 45 simulaciones
+   oficiales ante cualquier incumplimiento crítico o dependencia provisional; con
+   I2 completo y verificado el estado actual es `READY`.
 
 ## Arquitectura
 
@@ -450,12 +451,14 @@ Criterios de preparación (`contracts/` y módulos existentes):
   correspondencia con snapshots, comparación del caso base con
   `reference_field`, espacio libre, salida accesible y versión de código.
 
-Estado actual del repositorio: **NOT_READY** porque I2 mantiene pendientes
-`analytical_solution`, `calculate_rmse`, `check_energy_conservation`,
-`check_temperature_bounds`, `check_obstacle_insulation` y
-`run_convergence_study` (`NotImplementedError`). Por ello las comprobaciones
-`dep.i2.*` fallan y las de resultados numéricos dependientes de I2 quedan
-`NOT_CHECKED`. El informe actual se encuentra en `results/readiness/`.
+Estado actual del repositorio: **READY**. I2 está completo y el preflight
+ejecuta funcionalmente `validate_config`, `analytical_solution`,
+`calculate_rmse`, conservación, límites, aislamiento (incluida
+`validation.scenarios.isolation_study`) y convergencia; las comprobaciones
+críticas pasan. Quedan dos WARNING no bloqueantes: `plan.fit_window` (`null`,
+sin `D_eff`) y `geom.connectivity` (29 configuraciones con más de un componente
+libre, sin política contractual de rechazo). El informe actualizado está en
+`results/readiness/`.
 
 ## Uso explícito de componentes reales y provisionales
 
@@ -657,16 +660,13 @@ python app.py   # muestra el mensaje de plantilla GUI pendiente
 
 ## Limitaciones e incompatibilidades pendientes
 
-- **I2 pendiente (bloqueo crítico):** solo `validate_config` está
-  implementado; faltan `analytical_solution`, `calculate_rmse`,
-  `check_energy_conservation`, `check_temperature_bounds`,
-  `check_obstacle_insulation` y `run_convergence_study`. El preflight actual
-  emite **NOT_READY** y el modo `--official` bloquea las 45 simulaciones hasta
-  completar I2 y repetir el preflight.
 - **Regiones libres desconectadas:** 29 configuraciones del plan oficial
   presentan más de un componente libre según el análisis de conectividad; los
   contratos no definen una política de aceptación/rechazo, por lo que se emite
-  WARNING y se requiere acuerdo del equipo antes de la ejecución oficial.
+  WARNING (no bloquea el preflight `READY`) y conviene acuerdo del equipo.
+- **Ventana de difusividad:** el plan mantiene
+  `effective_diffusivity_fit_window = null`; no se estima `D_eff` (WARNING no
+  bloqueante permitido por el contrato de I3).
 - **Visualización/GUI:** `visualization.py` y `gui.py` siguen siendo
   plantillas; `launch()` solo muestra el mensaje de pendiente.
 - **Exportación:** no hay exportación incremental a nivel de fila dentro de una
@@ -676,7 +676,7 @@ python app.py   # muestra el mensaje de plantilla GUI pendiente
 - **Diseño experimental:** las 45 simulaciones físicas definitivas no se
   ejecutan en esta etapa; `results/pilot_real/` es un piloto de integración no
   definitivo y `results/readiness/readiness_report.*` documenta el estado
-  NOT_READY.
+  `READY` con los WARNING no bloqueantes.
 - **Paralelismo:** no implementado; el lote es secuencial (benchmark V0.2.1
   proyectó ~3.06 min para 45 simulaciones).
 - **Errores del lote:** se aíslan por ejecución en `summary["status"]`/`error`;

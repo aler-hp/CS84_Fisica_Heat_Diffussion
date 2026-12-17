@@ -1,14 +1,14 @@
 {
   "format_version": "1.0",
-  "generated_at": "2026-12-17T00:05:15.489250+00:00",
-  "decision": "NOT_READY",
+  "generated_at": "2026-12-17T00:44:59.796769+00:00",
+  "decision": "READY",
   "mode": "official",
   "code_version": {
     "source": "git",
-    "commit": "bf2dc710c70f2e87e4be6328c1ef041942037dfe",
-    "short_commit": "bf2dc710c70f",
+    "commit": "9d812911eeb6817272976170431b5eebd4918797",
+    "short_commit": "9d812911eeb6",
     "dirty": true,
-    "changed_files_count": 20
+    "changed_files_count": 5
   },
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
@@ -37,25 +37,15 @@
   "results_dir": "results\\pilot_real",
   "output_dir": "C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results\\official",
   "summary": {
-    "PASS": 30,
+    "PASS": 40,
     "WARNING": 3,
-    "FAIL": 6,
-    "NOT_CHECKED": 3,
-    "total": 42,
-    "critical_failures": 6,
-    "critical_not_checked": 3
+    "FAIL": 0,
+    "NOT_CHECKED": 0,
+    "total": 43,
+    "critical_failures": 0,
+    "critical_not_checked": 0
   },
-  "blocking_checks": [
-    "dep.i2.analytical_solution",
-    "dep.i2.calculate_rmse",
-    "dep.i2.check_energy_conservation",
-    "dep.i2.check_temperature_bounds",
-    "dep.i2.check_obstacle_insulation",
-    "dep.i2.run_convergence_study",
-    "results.energy_conservation",
-    "results.temperature_bounds",
-    "results.obstacle_insulation"
-  ],
+  "blocking_checks": [],
   "checks": [
     {
       "id": "dep.no_mocks",
@@ -97,8 +87,8 @@
       "id": "dep.i2.analytical_solution",
       "category": "dependencias_cientificas",
       "description": "I2: solucion analitica de modos coseno disponible y funcional",
-      "status": "FAIL",
-      "evidence": "NotImplementedError: analytical_solution aun no esta implementado: responsabilidad de I2.",
+      "status": "PASS",
+      "evidence": "analytical_solution retorna forma (2,8,8,8) float64 finita.",
       "responsible": "I2",
       "critical": true
     },
@@ -106,8 +96,8 @@
       "id": "dep.i2.calculate_rmse",
       "category": "dependencias_cientificas",
       "description": "I2: calculate_rmse funcional sobre celdas libres",
-      "status": "FAIL",
-      "evidence": "NotImplementedError: calculate_rmse aun no esta implementado: responsabilidad de I2.",
+      "status": "PASS",
+      "evidence": "calculate_rmse(campo uniforme, si mismo) = 0.0.",
       "responsible": "I2",
       "critical": true
     },
@@ -115,8 +105,8 @@
       "id": "dep.i2.check_energy_conservation",
       "category": "dependencias_cientificas",
       "description": "I2: conservacion de energia disponible y funcional",
-      "status": "FAIL",
-      "evidence": "NotImplementedError: check_energy_conservation aun no esta implementado: responsabilidad de I2.",
+      "status": "PASS",
+      "evidence": "check_energy_conservation(campo, mismo campo)=True.",
       "responsible": "I2",
       "critical": true
     },
@@ -124,8 +114,8 @@
       "id": "dep.i2.check_temperature_bounds",
       "category": "dependencias_cientificas",
       "description": "I2: limites termicos disponibles y funcionales",
-      "status": "FAIL",
-      "evidence": "NotImplementedError: check_temperature_bounds aun no esta implementado: responsabilidad de I2.",
+      "status": "PASS",
+      "evidence": "check_temperature_bounds(campo,20,80)=True.",
       "responsible": "I2",
       "critical": true
     },
@@ -133,8 +123,8 @@
       "id": "dep.i2.check_obstacle_insulation",
       "category": "dependencias_cientificas",
       "description": "I2: aislamiento de obstaculos disponible y funcional",
-      "status": "FAIL",
-      "evidence": "NotImplementedError: check_obstacle_insulation aun no esta implementado: responsabilidad de I2.",
+      "status": "PASS",
+      "evidence": "check_obstacle_insulation(barrier,barrier)=True.",
       "responsible": "I2",
       "critical": true
     },
@@ -142,8 +132,8 @@
       "id": "dep.i2.run_convergence_study",
       "category": "dependencias_cientificas",
       "description": "I2: estudio de convergencia disponible y funcional",
-      "status": "FAIL",
-      "evidence": "NotImplementedError: run_convergence_study aun no esta implementado: responsabilidad de I2.",
+      "status": "PASS",
+      "evidence": "run_convergence_study (dominio comun 0.01 m; mallas 5^3/10^3/20^3): rmse=[0.38763449848255205, 0.07278097047484958, 0.01617686100653804]; ordenes=[2.4130637790674476, 2.169629597242639]; results/validation/summary.json passed=True.",
       "responsible": "I2",
       "critical": true
     },
@@ -304,17 +294,17 @@
       "id": "results.energy_conservation",
       "category": "resultados_numericos",
       "description": "Conservacion de energia en celdas libres dentro de tolerancia de I2",
-      "status": "NOT_CHECKED",
-      "evidence": "No verificable: validation.check_energy_conservation no implementado (check_energy_conservation aun no esta implementado: responsabilidad de I2.).",
+      "status": "PASS",
+      "evidence": "check_energy_conservation: passed=True; error_abs=0.0; tolerancia=4.3600000000000004e-07; mensaje=Suma térmica conservada..",
       "responsible": "I2",
       "critical": true
     },
     {
       "id": "results.temperature_bounds",
       "category": "resultados_numericos",
-      "description": "Temperaturas dentro de limites fisicos iniciales",
-      "status": "NOT_CHECKED",
-      "evidence": "No verificable: validation.check_temperature_bounds no implementado (check_temperature_bounds aun no esta implementado: responsabilidad de I2.).",
+      "description": "Temperaturas dentro de limites fisicos iniciales (principio del maximo)",
+      "status": "PASS",
+      "evidence": "check_temperature_bounds: passed=True; min=20.0; max=56.9434944921875; limites=[20,80].",
       "responsible": "I2",
       "critical": true
     },
@@ -322,8 +312,17 @@
       "id": "results.obstacle_insulation",
       "category": "resultados_numericos",
       "description": "Ausencia de transferencia termica a traves de obstaculos impermeables",
-      "status": "NOT_CHECKED",
-      "evidence": "No verificable: validation.check_obstacle_insulation no implementado (check_obstacle_insulation aun no esta implementado: responsabilidad de I2.).",
+      "status": "PASS",
+      "evidence": "check_obstacle_insulation: passed=True; celdas_bloqueadas=21; cambio_max=0.0.",
+      "responsible": "I2",
+      "critical": true
+    },
+    {
+      "id": "results.isolation_study",
+      "category": "resultados_numericos",
+      "description": "Aislamiento fuerte I2: barrera completa por eje, valor bloqueado y control sin barrera",
+      "status": "PASS",
+      "evidence": "validation.scenarios.isolation_study: ejes=['x', 'y', 'z']; passed=[True, True, True]; control_sin_barrera=[33.760056, 33.760056, 33.760056].",
       "responsible": "I2",
       "critical": true
     },
@@ -422,7 +421,7 @@
       "category": "integridad_archivos",
       "description": "Espacio de almacenamiento suficiente y directorio de salida accesible",
       "status": "PASS",
-      "evidence": "output_dir=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results\\official; ancestro=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results; accesible=True; libre=63261.7 MiB; requerido_estimado=529.9 MiB.",
+      "evidence": "output_dir=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results\\official; ancestro=C:\\Users\\Alexander\\Desktop\\Code\\Fisica\\heat_difussion_modular\\results; accesible=True; libre=63101.1 MiB; requerido_estimado=529.9 MiB.",
       "responsible": "I4",
       "critical": true
     },
@@ -431,7 +430,7 @@
       "category": "integridad_archivos",
       "description": "Identificacion de la version del codigo utilizado",
       "status": "WARNING",
-      "evidence": "commit=bf2dc710c70f2e87e4be6328c1ef041942037dfe; dirty=True; archivos_cambiados=20.",
+      "evidence": "commit=9d812911eeb6817272976170431b5eebd4918797; dirty=True; archivos_cambiados=5.",
       "responsible": "I4",
       "critical": false
     }

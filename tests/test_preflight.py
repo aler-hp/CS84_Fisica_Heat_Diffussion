@@ -45,12 +45,11 @@ def official_report():
 
 def test_preflight_structure_statuses_and_decision(official_report):
     report = official_report
-    assert report["decision"] in {"READY", "NOT_READY"}
-    assert report["decision"] == "NOT_READY"  # I2 sigue pendiente en esta entrega
+    assert report["decision"] == "READY"
     assert report["mode"] == "official"
     assert report["dependencies"]["all_real"] is True
     assert report["dependencies"]["uses_provisional"] is False
-    assert is_ready(report) is False
+    assert is_ready(report) is True
 
     checks = report["checks"]
     assert len(checks) == report["summary"]["total"]
@@ -72,20 +71,19 @@ def test_preflight_structure_statuses_and_decision(official_report):
         assert report["summary"][status] == sum(
             1 for check in checks if check["status"] == status
         )
-    assert report["summary"]["FAIL"] > 0
-    assert report["summary"]["NOT_CHECKED"] > 0
-    assert "dep.i2.analytical_solution" in report["blocking_checks"]
-    assert "results.energy_conservation" in report["blocking_checks"]
+    assert report["summary"]["FAIL"] == 0
+    assert report["summary"]["NOT_CHECKED"] == 0
+    assert report["blocking_checks"] == []
+    assert report["summary"]["WARNING"] >= 1
 
     by_id = {check["id"]: check for check in checks}
-    # Dependencias reales funcionales
+    # Dependencias reales funcionales y I2 implementado
     assert by_id["dep.no_mocks"]["status"] == "PASS"
     assert by_id["dep.i1.simulator"]["status"] == "PASS"
     assert by_id["dep.i1.obstacles"]["status"] == "PASS"
     assert by_id["dep.i2.validate_config"]["status"] == "PASS"
     assert by_id["dep.i3.metrics"]["status"] == "PASS"
     assert by_id["dep.i5.analysis"]["status"] == "PASS"
-    # I2 pendiente detectado por funcionalidad, no solo por archivos
     for check_id in (
         "dep.i2.analytical_solution",
         "dep.i2.calculate_rmse",
@@ -94,9 +92,9 @@ def test_preflight_structure_statuses_and_decision(official_report):
         "dep.i2.check_obstacle_insulation",
         "dep.i2.run_convergence_study",
     ):
-        assert by_id[check_id]["status"] == "FAIL"
-        assert "NotImplementedError" in by_id[check_id]["evidence"]
+        assert by_id[check_id]["status"] == "PASS", (check_id, by_id[check_id])
         assert by_id[check_id]["responsible"] == "I2"
+    assert "rmse=" in by_id["dep.i2.run_convergence_study"]["evidence"]
     # Configuracion y geometria
     for check_id in (
         "plan.expansion_45",
@@ -114,10 +112,11 @@ def test_preflight_structure_statuses_and_decision(official_report):
         assert by_id[check_id]["status"] == "PASS", (check_id, by_id[check_id])
     assert by_id["plan.fit_window"]["status"] == "WARNING"
     assert by_id["geom.connectivity"]["status"] in {"PASS", "WARNING"}
-    # Resultados numericos
-    assert by_id["results.energy_conservation"]["status"] == "NOT_CHECKED"
-    assert by_id["results.temperature_bounds"]["status"] == "NOT_CHECKED"
-    assert by_id["results.obstacle_insulation"]["status"] == "NOT_CHECKED"
+    # Resultados numericos con I2 real
+    assert by_id["results.energy_conservation"]["status"] == "PASS"
+    assert by_id["results.temperature_bounds"]["status"] == "PASS"
+    assert by_id["results.obstacle_insulation"]["status"] == "PASS"
+    assert by_id["results.isolation_study"]["status"] == "PASS"
     assert by_id["results.finite"]["status"] == "PASS"
     assert by_id["results.variance_gradient_nonnegative"]["status"] == "PASS"
     assert by_id["results.homogenization"]["status"] == "PASS"
@@ -127,15 +126,21 @@ def test_preflight_structure_statuses_and_decision(official_report):
     assert by_id["files.export_roundtrip"]["status"] == "PASS"
     assert by_id["files.initial_final_intervals_smoke"]["status"] == "PASS"
     assert by_id["files.storage_output"]["status"] == "PASS"
+    if "files.time_ordering_intervals" in by_id:
+        assert by_id["files.time_ordering_intervals"]["status"] == "PASS"
+        assert by_id["files.snapshots_correspondence"]["status"] == "PASS"
+        assert by_id["files.columns_units_i5"]["status"] == "PASS"
 
 
 def test_preflight_markdown_and_report_files(official_report, tmp_path):
     markdown = format_readiness_markdown(official_report)
     assert "# Informe de preparacion experimental" in markdown
-    assert "NOT_READY" in markdown
+    assert "READY" in markdown
+    assert "NOT_READY" not in markdown
     assert "| ID | Categoria | Descripcion | Estado |" in markdown
     assert "dep.i2.analytical_solution" in markdown
     assert "Bloqueos" in markdown
+    assert "Ninguno." in markdown
 
     paths = write_readiness_report(official_report, tmp_path / "readiness")
     assert paths["json"].is_file()
