@@ -437,6 +437,11 @@ def _plot_homogenization_proportion(ax: plt.Axes, stats: pd.DataFrame) -> None:
     subset["homogenized_proportion"] = pd.to_numeric(
         subset["homogenized_proportion"], errors="coerce"
     )
+    for count_column in ("n_homogenized", "n_completed"):
+        if count_column in subset.columns:
+            subset[count_column] = pd.to_numeric(
+                subset[count_column], errors="coerce"
+            )
     densities = sorted(
         {float(value) for value in subset["density_requested"].dropna()}
     )
@@ -445,10 +450,12 @@ def _plot_homogenization_proportion(ax: plt.Axes, stats: pd.DataFrame) -> None:
         _style_axis(ax, title, xlabel, ylabel)
         return
     x_positions = np.arange(len(densities), dtype=float)
-    width = 0.8 / max(len(distributions), 1)
+    group_width = 0.72
+    width = group_width / max(len(distributions), 1)
     for index, distribution in enumerate(distributions):
         offset = (index - (len(distributions) - 1) / 2.0) * width
         heights = []
+        annotations: list[tuple[int, str]] = []
         dist_subset = subset[subset["distribution"].astype(str).eq(distribution)]
         for density in densities:
             rows = dist_subset[
@@ -458,20 +465,57 @@ def _plot_homogenization_proportion(ax: plt.Axes, stats: pd.DataFrame) -> None:
                 heights.append(0.0)
                 continue
             value = rows["homogenized_proportion"].iloc[0]
-            heights.append(float(value) if np.isfinite(value) else 0.0)
+            height = float(value) if np.isfinite(value) else 0.0
+            n_homogenized = (
+                int(rows["n_homogenized"].iloc[0])
+                if "n_homogenized" in rows.columns
+                and np.isfinite(rows["n_homogenized"].iloc[0])
+                else None
+            )
+            n_completed = (
+                int(rows["n_completed"].iloc[0])
+                if "n_completed" in rows.columns
+                and np.isfinite(rows["n_completed"].iloc[0])
+                else None
+            )
+            label = ""
+            if n_homogenized is not None and n_completed is not None:
+                label = f"{n_homogenized}/{n_completed}"
+            annotations.append((len(heights), label))
+            heights.append(height)
+        x_bar = x_positions + offset
         ax.bar(
-            x_positions + offset,
+            x_bar,
             heights,
-            width=width * 0.9,
+            width=width * 0.86,
             label=distribution,
             color=_DISTRIBUTION_COLORS.get(distribution, "#1f77b4"),
             edgecolor="white",
             linewidth=0.5,
         )
+        for position, label in annotations:
+            if label:
+                ax.text(
+                    x_bar[position],
+                    heights[position] + 0.025,
+                    label,
+                    ha="center",
+                    va="bottom",
+                    fontsize=7,
+                    color="#333333",
+                )
     ax.set_xticks(x_positions)
     ax.set_xticklabels([f"{density:g}" for density in densities])
-    ax.set_ylim(0.0, 1.05)
-    ax.legend(fontsize=8, loc="best", framealpha=0.85)
+    ax.set_xlim(-0.5, len(densities) - 0.5)
+    ax.set_ylim(0.0, 1.18)
+    ax.legend(
+        title="Distribución (homogenizadas/completadas)",
+        fontsize=8,
+        title_fontsize=8,
+        loc="upper left",
+        bbox_to_anchor=(1.01, 1.0),
+        framealpha=0.85,
+    )
     _style_axis(ax, title, xlabel, ylabel)
 
 

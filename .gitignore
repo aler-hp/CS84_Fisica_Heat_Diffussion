@@ -43,6 +43,10 @@ results/experiments/real/*
 !results/experiments/real/.gitkeep
 results/analysis/*
 !results/analysis/.gitkeep
+!results/analysis/tables/
+!results/analysis/tables/**
+!results/analysis/figures/
+!results/analysis/figures/**
 
 # Salidas graficas heredadas de la segunda entrega
 *.gif
