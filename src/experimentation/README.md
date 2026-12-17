@@ -128,7 +128,7 @@ src/experimentation/
 ├── exporter.py        # exportación CSV/JSON/NPZ y ProgressiveExporter
 ├── preflight.py       # verificación de preparación experimental
 ├── __main__.py        # CLI python -m experimentation
-├── visualization.py   # plantillas pendientes
+├── visualization.py   # corte 2D y animacion del campo termico
 └── gui.py             # plantilla pendiente
 ```
 
@@ -667,8 +667,9 @@ python app.py   # muestra el mensaje de plantilla GUI pendiente
 - **Ventana de difusividad:** el plan mantiene
   `effective_diffusivity_fit_window = null`; no se estima `D_eff` (WARNING no
   bloqueante permitido por el contrato de I3).
-- **Visualización/GUI:** `visualization.py` y `gui.py` siguen siendo
-  plantillas; `launch()` solo muestra el mensaje de pendiente.
+- **GUI:** `gui.py` sigue siendo una plantilla; `launch()` solo muestra el
+  mensaje de pendiente. La visualización estática y la animación ya están
+  implementadas en `visualization.py`.
 - **Exportación:** no hay exportación incremental a nivel de fila dentro de una
   simulación (solo por simulación finalizada con `ProgressiveExporter`); una
   exportación con `overwrite=True` reemplaza los archivos obligatorios pero no
