@@ -19,7 +19,7 @@ contiene todavía la implementación completa de las tareas de los integrantes.
   homogenización, difusividad efectiva y `MetricsTracker`.
 - **I4 — `src/experimentation/` y `src/gui/`**: expansión del plan (45
   ejecuciones), runner, exportación, visualización PyVista/PyVistaQt, GUI
-  PySide6 y `app.py`.
+  PySide6 con simulación interactiva y `app.py`.
 - **I5 — `src/analysis/`**: carga de resultados, estadísticas, tablas y
   gráficas comparativas.
 
@@ -77,7 +77,7 @@ python -m pip install -e ".[dev]"
 python fixtures/generate_fixtures.py
 python -m pytest
 python -m pip install -e ".[gui]"   # PySide6 + PyVista + PyVistaQt (opcional)
-python app.py   # abre la GUI de configuración y visualización 3D (V0.6)
+python app.py   # abre la GUI de simulación interactiva (V0.7)
 ```
 
 Las pruebas pendientes usan `@pytest.mark.xfail(strict=True, raises=NotImplementedError)`.

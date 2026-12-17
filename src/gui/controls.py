@@ -28,6 +28,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .controller import (
+    DEFAULT_SPEED,
+    SPEED_FACTORS,
+    STATE_FINISHED,
+    STATE_PAUSED,
+    STATE_PREPARED,
+    STATE_RUNNING,
+    STATE_UNPREPARED,
+)
+
 DEFAULT_SEED = 42
 DISTRIBUTIONS: tuple[tuple[str, str], ...] = (
     ("none", "Ninguna (sin obstáculos)"),
@@ -128,6 +138,7 @@ class ConfigurationPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._syncing_density = False
+        self._config_editable = True
 
         root = QVBoxLayout(self)
         root.setContentsMargins(8, 8, 8, 8)
@@ -343,9 +354,29 @@ class ConfigurationPanel(QWidget):
     def _set_distribution_enabled_state(self, distribution: str) -> None:
         has_obstacles = distribution != "none"
         stochastic = distribution in STOCHASTIC_DISTRIBUTIONS
-        self.density_slider.setEnabled(has_obstacles)
-        self.density_spin.setEnabled(has_obstacles)
-        self.seed_spin.setEnabled(stochastic)
+        self.density_slider.setEnabled(self._config_editable and has_obstacles)
+        self.density_spin.setEnabled(self._config_editable and has_obstacles)
+        self.seed_spin.setEnabled(self._config_editable and stochastic)
+
+    def set_editable(self, editable: bool) -> None:
+        """Bloquea o habilita los parametros fisicos/geometricos de la GUI."""
+        self._config_editable = bool(editable)
+        distribution = str(self.distribution_combo.currentData() or "none")
+        self._set_distribution_enabled_state(distribution)
+        for widget in (
+            self.distribution_combo,
+            self.max_time_spin,
+            self.nx_spin,
+            self.ny_spin,
+            self.nz_spin,
+            self.validate_button,
+            self.prepare_button,
+        ):
+            widget.setEnabled(self._config_editable)
+
+    @property
+    def is_editable(self) -> bool:
+        return bool(self._config_editable)
 
     def _update_info_labels(self, config: Mapping[str, Any]) -> None:
         domain = config.get("domain")
@@ -629,3 +660,105 @@ class VisualizationControlBar(QWidget):
         self.slice_label.setText(
             f"Corte {axis.upper()} · índice {normal}: {index} / {dimension - 1}"
         )
+
+
+class SimulationControlPanel(QGroupBox):
+    """Controles de ejecucion temporal, separados de configuracion y visor."""
+
+    start_requested = Signal()
+    pause_requested = Signal()
+    resume_requested = Signal()
+    step_requested = Signal()
+    reset_requested = Signal()
+    speed_changed = Signal(float)
+    export_requested = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__("Ejecución de la simulación", parent)
+        self._state = STATE_UNPREPARED
+        self._syncing = False
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(6)
+
+        row1 = QHBoxLayout()
+        row1.setSpacing(4)
+        self.start_button = QPushButton("Iniciar", self)
+        self.pause_button = QPushButton("Pausar", self)
+        self.resume_button = QPushButton("Reanudar", self)
+        self.start_button.clicked.connect(self.start_requested.emit)
+        self.pause_button.clicked.connect(self.pause_requested.emit)
+        self.resume_button.clicked.connect(self.resume_requested.emit)
+        row1.addWidget(self.start_button)
+        row1.addWidget(self.pause_button)
+        row1.addWidget(self.resume_button)
+        layout.addLayout(row1)
+
+        row2 = QHBoxLayout()
+        row2.setSpacing(4)
+        self.step_button = QPushButton("Avanzar paso", self)
+        self.reset_button = QPushButton("Reiniciar", self)
+        self.export_button = QPushButton("Exportar resultados", self)
+        self.step_button.clicked.connect(self.step_requested.emit)
+        self.reset_button.clicked.connect(self.reset_requested.emit)
+        self.export_button.clicked.connect(self.export_requested.emit)
+        row2.addWidget(self.step_button)
+        row2.addWidget(self.reset_button)
+        row2.addWidget(self.export_button)
+        layout.addLayout(row2)
+
+        speed_row = QHBoxLayout()
+        speed_row.setSpacing(4)
+        speed_label = QLabel("Velocidad de reproducción:", self)
+        self.speed_combo = QComboBox(self)
+        for factor in SPEED_FACTORS:
+            text = f"{factor:g}×"
+            self.speed_combo.addItem(text, float(factor))
+        default_index = self.speed_combo.findData(float(DEFAULT_SPEED))
+        if default_index >= 0:
+            self.speed_combo.setCurrentIndex(default_index)
+        self.speed_combo.setToolTip(
+            "Modifica la frecuencia de avance visual; no altera simulation.dt."
+        )
+        self.speed_combo.currentIndexChanged.connect(self._on_speed_changed)
+        speed_row.addWidget(speed_label)
+        speed_row.addWidget(self.speed_combo, 1)
+        layout.addLayout(speed_row)
+
+        self.set_state(STATE_UNPREPARED)
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    def current_speed(self) -> float:
+        return float(self.speed_combo.currentData() or DEFAULT_SPEED)
+
+    def set_speed(self, speed: float) -> None:
+        for index in range(self.speed_combo.count()):
+            if abs(float(self.speed_combo.itemData(index)) - float(speed)) < 1e-9:
+                self._syncing = True
+                try:
+                    self.speed_combo.setCurrentIndex(index)
+                finally:
+                    self._syncing = False
+                return
+
+    def _on_speed_changed(self, _index: int) -> None:
+        if self._syncing:
+            return
+        self.speed_changed.emit(self.current_speed())
+
+    def set_state(self, state: str) -> None:
+        """Habilita/deshabilita controles segun el estado explicito actual."""
+        self._state = str(state)
+        self.start_button.setEnabled(state == STATE_PREPARED)
+        self.pause_button.setEnabled(state == STATE_RUNNING)
+        self.resume_button.setEnabled(state == STATE_PAUSED)
+        self.step_button.setEnabled(state in (STATE_PREPARED, STATE_PAUSED))
+        self.reset_button.setEnabled(
+            state in (STATE_PREPARED, STATE_RUNNING, STATE_PAUSED, STATE_FINISHED)
+        )
+        self.export_button.setEnabled(state == STATE_FINISHED)
+        # La velocidad puede prepararse antes de iniciar y cambiarse en marcha.
+        self.speed_combo.setEnabled(True)

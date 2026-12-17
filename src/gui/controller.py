@@ -1,8 +1,10 @@
-"""Controlador de la GUI interactiva de configuracion e inicializacion (I4 V0.5).
+"""Controlador de la GUI interactiva de simulacion (I4 V0.7).
 
 Este modulo no importa PySide6: concentra la gestion de configuraciones, la
 validacion interactiva mediante I2, la preparacion/invalidacion de
-``SimulationSession`` y la consulta del estado inicial. La ventana y los
+``SimulationSession``, la maquina de estados de ejecucion interactiva
+(avance por bloques, pausa, reanudacion, paso unico y reinicio), las consultas
+de metricas generadas por I3 y la exportacion interactiva. La ventana y los
 widgets se comunican exclusivamente con esta clase.
 
 Nota sobre validacion
@@ -39,6 +41,7 @@ from experimentation.dependencies import (
     describe_dependencies,
     resolve_dependencies,
 )
+from experimentation.exporter import export_results
 from experimentation.session import SimulationSession
 
 ALLOWED_DISTRIBUTIONS = ("none", "random", "ordered", "grouped")
@@ -46,6 +49,24 @@ STOCHASTIC_DISTRIBUTIONS = ("random", "grouped")
 DEFAULT_DISTRIBUTION = "none"
 DEFAULT_SEED = 42
 DEFAULT_DENSITY = 0.10
+
+STATE_UNPREPARED = "unprepared"
+STATE_PREPARED = "prepared"
+STATE_RUNNING = "running"
+STATE_PAUSED = "paused"
+STATE_FINISHED = "finished"
+STATE_ERROR = "error"
+STATE_LABELS: dict[str, str] = {
+    STATE_UNPREPARED: "Sin preparar",
+    STATE_PREPARED: "Preparada",
+    STATE_RUNNING: "En ejecución",
+    STATE_PAUSED: "Pausada",
+    STATE_FINISHED: "Finalizada",
+    STATE_ERROR: "Error",
+}
+SPEED_FACTORS: tuple[float, ...] = (0.25, 0.5, 1.0, 2.0, 4.0)
+DEFAULT_SPEED = 1.0
+BASE_ITERATIONS_PER_TICK = 4
 
 Listener = Callable[[str, dict[str, Any]], None]
 
@@ -120,6 +141,11 @@ class GuiController:
         self.validation_result: dict[str, Any] | None = None
         self._revision = 0
         self._listeners: list[Listener] = []
+        self._state = STATE_UNPREPARED
+        self._speed = DEFAULT_SPEED
+        self._last_error: str | None = None
+        self._initial_temperature: np.ndarray | None = None
+        self._initial_mask: np.ndarray | None = None
 
         overrides = (simulator_cls, tracker_cls, validate_fn)
         if dependencies is not None and any(value is not None for value in overrides):
@@ -169,6 +195,59 @@ class GuiController:
     def is_prepared(self) -> bool:
         return self._session is not None
 
+    @property
+    def state(self) -> str:
+        """Estado explicito de la GUI: unprepared/prepared/running/paused/finished/error."""
+        return self._state
+
+    @property
+    def state_label(self) -> str:
+        """Etiqueta legible en espanol del estado actual."""
+        return STATE_LABELS[self._state]
+
+    @property
+    def last_error(self) -> str | None:
+        return self._last_error
+
+    @property
+    def speed(self) -> float:
+        """Factor de velocidad de reproduccion (no modifica ``dt`` fisico)."""
+        return float(self._speed)
+
+    @property
+    def is_config_editable(self) -> bool:
+        """Los parametros fisicos/geometricos se bloquean en ejecucion o pausa."""
+        return self._state not in (STATE_RUNNING, STATE_PAUSED)
+
+    def iterations_per_tick(self, speed: float | None = None) -> int:
+        """Iteraciones por actualizacion de calculo para un factor de velocidad."""
+        factor = self._speed if speed is None else float(speed)
+        return max(1, int(round(BASE_ITERATIONS_PER_TICK * factor)))
+
+    def _set_state(self, new_state: str) -> None:
+        if new_state not in STATE_LABELS:
+            raise ValueError(f"Estado de simulacion no valido: {new_state!r}.")
+        previous = self._state
+        self._state = new_state
+        if previous != new_state:
+            self._notify(
+                "state_changed",
+                state=new_state,
+                previous_state=previous,
+                state_label=STATE_LABELS[new_state],
+            )
+
+    def _set_error(self, error: str) -> None:
+        self._last_error = str(error)
+        self._set_state(STATE_ERROR)
+
+    def _ensure_config_editable(self) -> None:
+        if self._state in (STATE_RUNNING, STATE_PAUSED):
+            raise RuntimeError(
+                "No se puede modificar la configuracion mientras la simulacion "
+                "esta en ejecucion o pausada; reinicie o descarte la sesion."
+            )
+
     def add_listener(self, listener: Listener) -> None:
         """Registra un observador ``listener(event, payload)``."""
         if listener not in self._listeners:
@@ -191,11 +270,16 @@ class GuiController:
         path: Path | None = None,
         **payload: Any,
     ) -> dict[str, Any]:
+        self._ensure_config_editable()
         had_session = self._session is not None
         self._config = copy.deepcopy(dict(config))
         self._session = None
+        self._initial_temperature = None
+        self._initial_mask = None
         self.validation_result = None
+        self._last_error = None
         self._revision += 1
+        self._set_state(STATE_UNPREPARED)
         self._notify(
             event,
             invalidated_session=had_session,
@@ -212,6 +296,7 @@ class GuiController:
     # ------------------------------------------------------------ archivo JSON
     def load_config_file(self, path: str | Path) -> dict[str, Any]:
         """Carga una configuracion JSON preservando todos sus parametros."""
+        self._ensure_config_editable()
         config_path = Path(path)
         loaded = load_config(config_path)
         self._current_path = config_path
@@ -226,6 +311,7 @@ class GuiController:
 
     def reset_defaults(self) -> dict[str, Any]:
         """Restablece la configuracion predeterminada (``baseline``)."""
+        self._ensure_config_editable()
         self._current_path = None
         return self._replace_config(
             get_default_config(self.default_name),
@@ -234,6 +320,7 @@ class GuiController:
 
     def apply_updates(self, updates: Mapping[str, Any]) -> dict[str, Any]:
         """Aplica actualizaciones anidadas conservando el resto de claves."""
+        self._ensure_config_editable()
         return self._apply_config(_update_config(self._config, updates))
 
     # -------------------------------------------------------- controles GUI
@@ -254,6 +341,7 @@ class GuiController:
 
     def set_distribution(self, distribution: str) -> dict[str, Any]:
         """Cambia la distribucion y normaliza densidad/semilla coherentes."""
+        self._ensure_config_editable()
         if distribution not in ALLOWED_DISTRIBUTIONS:
             raise ValueError(
                 f"Distribucion no valida: {distribution!r}. Use una de "
@@ -286,6 +374,7 @@ class GuiController:
 
     def set_density(self, density: float) -> dict[str, Any]:
         """Fija la densidad de obstaculos como fraccion en ``[0, 1]``."""
+        self._ensure_config_editable()
         number = _numeric(density)
         if number is None or not 0.0 <= number <= 1.0:
             raise ValueError("La densidad debe ser una fraccion finita en [0, 1].")
@@ -302,6 +391,7 @@ class GuiController:
 
     def set_seed(self, seed: int | None) -> dict[str, Any]:
         """Fija la semilla; las distribuciones deterministas usan ``None``."""
+        self._ensure_config_editable()
         if seed is not None:
             if isinstance(seed, bool) or not isinstance(seed, (int, np.integer)):
                 raise ValueError("La semilla debe ser un entero no negativo o None.")
@@ -327,6 +417,7 @@ class GuiController:
 
     def set_max_time(self, max_time: float) -> dict[str, Any]:
         """Fija el tiempo maximo de simulacion en segundos."""
+        self._ensure_config_editable()
         number = _numeric(max_time)
         if number is None or number <= 0.0:
             raise ValueError("El tiempo maximo debe ser un numero finito positivo.")
@@ -343,6 +434,7 @@ class GuiController:
         El resto de parametros internos (dt, difusividad, temperaturas,
         evaluacion) no se modifica.
         """
+        self._ensure_config_editable()
         dims: list[int] = []
         for name, value in (("Nx", nx), ("Ny", ny), ("Nz", nz)):
             if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
@@ -381,16 +473,25 @@ class GuiController:
         """Valida e inicializa la sesion sin avanzar temporalmente.
 
         Si la configuracion es invalida o falla la inicializacion no deja una
-        sesion preparada y retorna un resultado estructurado con ``ok=False``.
+        sesion preparada, pasa al estado ``error`` y retorna un resultado
+        estructurado con ``ok=False``.
         """
+        if self._state in (STATE_RUNNING, STATE_PAUSED):
+            raise RuntimeError(
+                "No se puede preparar una nueva simulacion mientras otra esta "
+                "en ejecucion o pausada."
+            )
         validation = self.validate()
         if not validation.get("valid", False):
             self._session = None
+            self._initial_temperature = None
+            self._initial_mask = None
             errors = validation.get("errors", [])
             if isinstance(errors, (str, bytes)) or not isinstance(errors, (list, tuple)):
                 errors = [str(errors)]
             detail = "; ".join(str(item) for item in errors) or "configuracion invalida"
             error = f"No se preparo la sesion: {detail}"
+            self._set_error(error)
             self._notify(
                 "session_not_prepared",
                 error=error,
@@ -410,7 +511,10 @@ class GuiController:
             )
         except Exception as exc:  # noqa: BLE001 - se informa en la GUI
             self._session = None
+            self._initial_temperature = None
+            self._initial_mask = None
             error = f"No se pudo inicializar la sesion: {exc}"
+            self._set_error(error)
             self._notify(
                 "session_error",
                 error=error,
@@ -425,6 +529,14 @@ class GuiController:
             }
 
         self._session = session
+        self._initial_temperature = np.array(
+            session.get_temperature(), dtype=np.float64, copy=True
+        )
+        self._initial_mask = np.array(
+            session.get_obstacles(), dtype=bool, copy=True
+        )
+        self._last_error = None
+        self._set_state(STATE_PREPARED)
         info = self.session_info()
         self._notify(
             "session_prepared",
@@ -443,11 +555,175 @@ class GuiController:
         """Invalida manualmente la sesion preparada (si existia)."""
         had_session = self._session is not None
         self._session = None
+        self._initial_temperature = None
+        self._initial_mask = None
+        self._set_state(STATE_UNPREPARED)
         if had_session:
             self._notify("session_invalidated", revision=self._revision)
 
+    def discard_session(self) -> None:
+        """Descarta la sesion actual y vuelve al estado ``Sin preparar``."""
+        had_session = self._session is not None
+        self._session = None
+        self._initial_temperature = None
+        self._initial_mask = None
+        self._last_error = None
+        self.validation_result = None
+        self._set_state(STATE_UNPREPARED)
+        if had_session:
+            self._notify("session_discarded", revision=self._revision)
+
+    # ------------------------------------------------- ejecucion interactiva
+    def set_speed(self, speed: float) -> float:
+        """Selecciona el factor de reproduccion sin alterar ``dt`` fisico."""
+        try:
+            factor = float(speed)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Velocidad no valida; use una de {list(SPEED_FACTORS)}."
+            ) from exc
+        match = None
+        for allowed in SPEED_FACTORS:
+            if math.isclose(factor, allowed, rel_tol=0.0, abs_tol=1e-12):
+                match = allowed
+                break
+        if match is None:
+            raise ValueError(
+                f"Velocidad no valida; use una de {list(SPEED_FACTORS)}."
+            )
+        self._speed = float(match)
+        self._notify("speed_changed", speed=self._speed)
+        return self._speed
+
+    def start(self) -> None:
+        """Inicia la ejecucion desde el estado ``Preparada``."""
+        if self._state != STATE_PREPARED or self._session is None:
+            raise RuntimeError("Solo se puede iniciar una simulacion preparada.")
+        self._set_state(STATE_RUNNING)
+        self._notify("simulation_started", state=self._state, speed=self._speed)
+
+    def pause(self) -> None:
+        """Pausa la ejecucion sin alterar el campo ni la mascara."""
+        if self._state != STATE_RUNNING:
+            raise RuntimeError("Solo se puede pausar una simulacion en ejecucion.")
+        self._set_state(STATE_PAUSED)
+        self._notify("simulation_paused", state=self._state)
+
+    def resume(self) -> None:
+        """Reanuda la ejecucion desde el estado ``Pausada``."""
+        if self._state != STATE_PAUSED or self._session is None:
+            raise RuntimeError("Solo se puede reanudar una simulacion pausada.")
+        self._set_state(STATE_RUNNING)
+        self._notify("simulation_resumed", state=self._state, speed=self._speed)
+
+    def advance_running(self) -> int:
+        """Avanza un bloque de iteraciones solo si el estado es ``En ejecución``.
+
+        Retorna el numero de iteraciones realmente avanzadas. En pausa retorna
+        ``0`` sin tocar la sesion. Respeta los criterios de finalizacion de
+        ``SimulationSession`` (horizonte, homogenizacion/rango si estan activos).
+        """
+        if self._state != STATE_RUNNING or self._session is None:
+            return 0
+        session = self._session
+        before = session.get_iteration()
+        block = self.iterations_per_tick(self._speed)
+        try:
+            session.step(block)
+        except Exception as exc:  # noqa: BLE001 - se informa en la GUI
+            error = f"Error durante la ejecucion de la simulacion: {exc}"
+            self._set_error(error)
+            self._notify("simulation_error", error=error, state=self._state)
+            return 0
+        advanced = int(session.get_iteration() - before)
+        if session.is_finished:
+            reason = session.get_finish_reason()
+            self._set_state(STATE_FINISHED)
+            self._notify(
+                "simulation_finished",
+                state=self._state,
+                advanced=advanced,
+                finish_reason=reason,
+                iteration=session.get_iteration(),
+                time=session.get_time(),
+            )
+        elif advanced > 0:
+            self._notify(
+                "simulation_advanced",
+                state=self._state,
+                advanced=advanced,
+                iteration=session.get_iteration(),
+                time=session.get_time(),
+            )
+        return advanced
+
+    def step_once(self) -> int:
+        """Avanza exactamente una iteracion en estado Preparada o Pausada."""
+        if self._state not in (STATE_PREPARED, STATE_PAUSED) or self._session is None:
+            raise RuntimeError(
+                "El avance de un paso solo esta disponible en estado Preparada o Pausada."
+            )
+        session = self._session
+        before = session.get_iteration()
+        try:
+            session.step(1)
+        except Exception as exc:  # noqa: BLE001 - se informa en la GUI
+            error = f"Error durante el avance manual: {exc}"
+            self._set_error(error)
+            self._notify("simulation_error", error=error, state=self._state)
+            return 0
+        advanced = int(session.get_iteration() - before)
+        if session.is_finished:
+            reason = session.get_finish_reason()
+            self._set_state(STATE_FINISHED)
+            self._notify(
+                "simulation_finished",
+                state=self._state,
+                advanced=advanced,
+                finish_reason=reason,
+                iteration=session.get_iteration(),
+                time=session.get_time(),
+            )
+        elif advanced > 0:
+            self._notify(
+                "simulation_step",
+                state=self._state,
+                advanced=advanced,
+                iteration=session.get_iteration(),
+                time=session.get_time(),
+            )
+        return advanced
+
+    def reset(self) -> dict[str, Any]:
+        """Reinicia la sesion recuperando exactamente campo y mascara iniciales."""
+        if self._session is None:
+            raise RuntimeError("No hay ninguna sesion preparada para reiniciar.")
+        session = self._session
+        try:
+            session.reset()
+        except Exception as exc:  # noqa: BLE001 - se informa en la GUI
+            error = f"No se pudo reiniciar la simulacion: {exc}"
+            self._set_error(error)
+            self._notify("simulation_error", error=error, state=self._state)
+            raise
+        self._last_error = None
+        self._set_state(STATE_PREPARED)
+        info = self.session_info()
+        self._notify(
+            "session_reset",
+            state=self._state,
+            session_info=copy.deepcopy(info),
+        )
+        return self.session_info()
+
     def get_initial_temperature(self) -> np.ndarray | None:
-        """Copia del campo termico inicial de la sesion o ``None``."""
+        """Copia del campo termico inicial capturado al preparar la sesion."""
+        if self._session is None or self._initial_temperature is None:
+            return None
+        return self._initial_temperature.copy()
+
+    def get_current_temperature(self) -> np.ndarray | None:
+        """Copia del campo termico actual de la sesion."""
         if self._session is None:
             return None
         return np.array(self._session.get_temperature(), dtype=np.float64, copy=True)
@@ -457,6 +733,123 @@ class GuiController:
         if self._session is None:
             return None
         return np.array(self._session.get_obstacles(), dtype=bool, copy=True)
+
+    # --------------------------------------------------------- metricas/export
+    def get_metrics_history(self) -> list[dict[str, Any]]:
+        """Historial temporal generado por I3 (sin recalcular metricas)."""
+        if self._session is None:
+            return []
+        return self._session.get_history()
+
+    def metrics_snapshot(self) -> dict[str, Any]:
+        """Instantanea de metricas y progreso tomada de ``SimulationSession``."""
+        base = {
+            "prepared": False,
+            "state": self._state,
+            "state_label": self.state_label,
+            "iteration": None,
+            "max_iterations": None,
+            "time": None,
+            "max_time": None,
+            "progress": None,
+            "temperature_mean": None,
+            "temperature_min": None,
+            "temperature_max": None,
+            "temperature_variance": None,
+            "thermal_gradient": None,
+            "homogenized": False,
+            "homogenization_time": None,
+            "effective_diffusivity": None,
+            "effective_diffusivity_r2": None,
+            "finish_reason": None,
+        }
+        if self._session is None:
+            return base
+        session = self._session
+        current = session.get_current_metrics() or {}
+        summary = session.get_metrics_summary()
+        time_value = float(session.get_time())
+        max_time = float(session.max_time)
+        progress = (
+            max(0.0, min(1.0, time_value / max_time)) if max_time > 0.0 else 0.0
+        )
+        return {
+            "prepared": True,
+            "state": self._state,
+            "state_label": self.state_label,
+            "iteration": int(session.get_iteration()),
+            "max_iterations": int(session.max_steps),
+            "time": time_value,
+            "max_time": max_time,
+            "progress": progress,
+            "temperature_mean": current.get("temperature_mean"),
+            "temperature_min": current.get("temperature_min"),
+            "temperature_max": current.get("temperature_max"),
+            "temperature_variance": current.get("temperature_variance"),
+            "thermal_gradient": current.get("thermal_gradient"),
+            "homogenized": bool(summary.get("homogenized", False)),
+            "homogenization_time": summary.get("homogenization_time"),
+            "effective_diffusivity": summary.get("effective_diffusivity"),
+            "effective_diffusivity_r2": summary.get("effective_diffusivity_r2"),
+            "finish_reason": session.finish_reason,
+        }
+
+    def export_results(
+        self,
+        output_dir: str | Path,
+        *,
+        overwrite: bool = False,
+    ) -> dict[str, Path]:
+        """Exporta la simulacion finalizada con el exportador de V0.3.
+
+        Solo permite exportar en estado ``Finalizada``. Marca los metadatos como
+        ejecucion interactiva de la GUI y no sobrescribe por defecto.
+        """
+        if (
+            self._state != STATE_FINISHED
+            or self._session is None
+            or not self._session.is_finished
+        ):
+            raise RuntimeError(
+                "Solo se pueden exportar resultados de una simulacion finalizada."
+            )
+        session = self._session
+        result = session.get_results()
+        uses_provisional = bool(session.uses_provisional)
+        origin = "synthetic" if uses_provisional else "experimental"
+        if uses_provisional:
+            notes = (
+                "Resultado de una simulacion interactiva ejecutada desde la GUI "
+                "con componentes provisionales (mocks); no es evidencia fisica."
+            )
+        else:
+            notes = (
+                "Resultado de una simulacion interactiva ejecutada desde la GUI; "
+                "no forma parte del lote experimental oficial."
+            )
+        metadata = {
+            "execution_mode": "interactive",
+            "interactive": True,
+            "source": "gui_interactive",
+            "official_batch": False,
+            "gui_version": "0.7",
+            "notes": notes,
+        }
+        paths = export_results(
+            result,
+            output_dir,
+            origin=origin,
+            metadata=metadata,
+            overwrite=overwrite,
+            dependency_info=session.dependency_info,
+        )
+        self._notify(
+            "export_completed",
+            output_dir=str(Path(output_dir)),
+            origin=origin,
+            paths={key: str(value) for key, value in paths.items()},
+        )
+        return paths
 
     # --------------------------------------------------------------- resumenes
     def grid_summary(self) -> dict[str, Any]:

@@ -414,9 +414,11 @@ def test_window_opens_closes_and_has_three_resizable_regions(window_factory, qap
     assert "Difusión térmica" in window.windowTitle()
     assert isinstance(window.horizontal_splitter, QSplitter)
     assert isinstance(window.vertical_splitter, QSplitter)
-    assert window.horizontal_splitter.count() == 2
+    assert window.horizontal_splitter.count() == 3
     assert window.vertical_splitter.count() == 2
     assert window.config_panel is not None
+    assert window.simulation_panel is not None
+    assert window.metrics_panel is not None
     if window.visualization_panel is not None:
         assert hasattr(window.visualization_panel, "viewer")
         assert hasattr(window.visualization_panel, "controls")
@@ -461,7 +463,7 @@ def test_default_baseline_loaded_in_controls(window_factory, qapp):
     assert "0.00011625" in physical_text
     assert "20" in physical_text and "80" in physical_text
     assert "reales" in window.dependencies_label.text().lower()
-    assert "no preparada" in window.status_label.text().lower()
+    assert "sin preparar" in window.status_label.text().lower()
 
     # No existen controles editables para parametros internos.
     from PySide6.QtWidgets import QDoubleSpinBox, QSpinBox
@@ -695,7 +697,7 @@ def test_window_prepares_session_queries_initial_state_and_invalidates(
     window.config_panel.max_time_spin.setValue(0.004)
     qapp.processEvents()
     assert controller.session is None
-    assert "no preparada" in window.status_label.text().lower()
+    assert "sin preparar" in window.status_label.text().lower()
     assert "sesión invalidada" in window.messages_view.toPlainText().lower()
     assert window.initial_temperature() is None
     assert window.obstacle_mask() is None
@@ -720,6 +722,444 @@ def test_window_identifies_provisional_dependencies(window_factory, qapp):
     messages = window.messages_view.toPlainText().lower()
     assert "provisional" in messages
     assert "evidencia física" in messages
+
+
+def _short_interactive_config(
+    *,
+    max_time: float = 0.012,
+    distribution: str = "none",
+    density: float = 0.0,
+    seed: int | None = None,
+) -> dict:
+    config = _short_config()
+    config["simulation"]["max_time"] = max_time
+    config["obstacles"] = {
+        "distribution": distribution,
+        "density": density,
+        "seed": seed,
+        "protect_hot_region": True,
+    }
+    return config
+
+
+def _camera_vector(camera) -> np.ndarray:
+    return np.asarray(
+        [
+            *camera.position,
+            *camera.focal_point,
+            *camera.up,
+            float(camera.view_angle),
+        ],
+        dtype=float,
+    )
+
+
+def _wait_until(predicate, timeout_ms: int = 4000) -> bool:
+    import time
+
+    from PySide6.QtTest import QTest
+
+    deadline = time.monotonic() + timeout_ms / 1000.0
+    while not predicate() and time.monotonic() < deadline:
+        QTest.qWait(5)
+    return bool(predicate())
+
+
+def test_simulation_controls_state_transitions_and_config_block(
+    window_factory, qapp
+):
+    controller = GuiController(
+        config=_short_interactive_config(max_time=0.012)
+    )
+    window = window_factory(controller=controller)
+    window.show()
+    qapp.processEvents()
+    panel = window.simulation_panel
+    config_panel = window.config_panel
+
+    assert controller.state == "unprepared"
+    assert panel.start_button.isEnabled() is False
+    assert panel.pause_button.isEnabled() is False
+    assert panel.resume_button.isEnabled() is False
+    assert panel.step_button.isEnabled() is False
+    assert panel.reset_button.isEnabled() is False
+    assert panel.export_button.isEnabled() is False
+    assert panel.speed_combo.isEnabled() is True
+
+    window.prepare_simulation()
+    qapp.processEvents()
+    assert controller.state == "prepared"
+    assert panel.start_button.isEnabled() is True
+    assert panel.pause_button.isEnabled() is False
+    assert panel.resume_button.isEnabled() is False
+    assert panel.step_button.isEnabled() is True
+    assert panel.reset_button.isEnabled() is True
+    assert panel.export_button.isEnabled() is False
+    assert config_panel.is_editable is True
+    assert window.action_prepare.isEnabled() is True
+
+    panel.start_button.click()
+    qapp.processEvents()
+    assert controller.state == "running"
+    assert window._compute_timer.isActive() is True
+    assert window._render_timer.isActive() is True
+    assert panel.start_button.isEnabled() is False
+    assert panel.pause_button.isEnabled() is True
+    assert panel.resume_button.isEnabled() is False
+    assert panel.step_button.isEnabled() is False
+    assert panel.export_button.isEnabled() is False
+    # Parametros fisicos/geometricos bloqueados en ejecucion.
+    assert config_panel.is_editable is False
+    assert config_panel.max_time_spin.isEnabled() is False
+    assert config_panel.distribution_combo.isEnabled() is False
+    assert config_panel.prepare_button.isEnabled() is False
+    assert window.action_load.isEnabled() is False
+    assert window.action_reset.isEnabled() is False
+    # Los controles visuales siguen habilitados.
+    if window.visualization_panel is not None:
+        assert window.visualization_panel.controls.view_combo.isEnabled() is True
+
+    panel.pause_button.click()
+    qapp.processEvents()
+    assert controller.state == "paused"
+    assert window._compute_timer.isActive() is False
+    assert window._render_timer.isActive() is False
+    assert panel.pause_button.isEnabled() is False
+    assert panel.resume_button.isEnabled() is True
+    assert panel.step_button.isEnabled() is True
+    assert config_panel.is_editable is False
+    iteration_paused = controller.session.get_iteration()
+    time_paused = controller.session.get_time()
+    temperature_paused = controller.get_current_temperature()
+    _wait_until(lambda: False, timeout_ms=120)
+    assert controller.session.get_iteration() == iteration_paused
+    assert controller.session.get_time() == pytest.approx(time_paused)
+    np.testing.assert_array_equal(
+        controller.get_current_temperature(), temperature_paused
+    )
+
+    panel.step_button.click()
+    qapp.processEvents()
+    assert controller.state == "paused"
+    assert controller.session.get_iteration() == iteration_paused + 1
+    assert config_panel.is_editable is False
+
+    panel.resume_button.click()
+    qapp.processEvents()
+    assert controller.state == "running"
+    assert window._compute_timer.isActive() is True
+    panel.pause_button.click()
+    qapp.processEvents()
+    assert controller.state == "paused"
+
+    panel.reset_button.click()
+    qapp.processEvents()
+    assert controller.state == "prepared"
+    assert controller.session.get_iteration() == 0
+    assert controller.session.get_time() == pytest.approx(0.0)
+    assert config_panel.is_editable is True
+    assert panel.start_button.isEnabled() is True
+    assert panel.resume_button.isEnabled() is False
+    assert window.metrics_panel.iteration_label.text().startswith("0 /")
+
+    window.action_discard.trigger()
+    qapp.processEvents()
+    assert controller.state == "unprepared"
+    assert controller.session is None
+    assert config_panel.is_editable is True
+    assert "sin preparar" in window.status_label.text().lower()
+    if window.visualization_panel is not None:
+        assert window.visualization_panel.viewer.is_initialized is False
+    assert window.metrics_panel.time_label.text() == "—"
+
+
+def test_timer_execution_finishes_updates_metrics_and_keeps_visual_controls(
+    window_factory, qapp
+):
+    from PySide6.QtTest import QTest
+
+    controller = GuiController(
+        config=_short_interactive_config(
+            max_time=0.030,
+            distribution="random",
+            density=0.15,
+            seed=42,
+        )
+    )
+    window = window_factory(
+        controller=controller,
+        compute_interval_ms=15,
+        render_interval_ms=20,
+        graph_interval_s=0.0,
+    )
+    window.show()
+    qapp.processEvents()
+    window.prepare_simulation()
+    qapp.processEvents()
+
+    panel = window.simulation_panel
+    panel.speed_combo.setCurrentIndex(panel.speed_combo.findData(0.5))
+    qapp.processEvents()
+    assert controller.speed == pytest.approx(0.5)
+    assert controller.config["simulation"]["dt"] == pytest.approx(0.001)
+
+    panel.start_button.click()
+    assert _wait_until(lambda: controller.session.get_iteration() >= 2, 2000)
+    assert controller.state == "running"
+
+    viewer = window.visualization_panel.viewer if window.visualization_panel else None
+    if viewer is not None:
+        window.visualization_panel.controls.view_combo.setCurrentIndex(
+            window.visualization_panel.controls.view_combo.findData("XY")
+        )
+        window.visualization_panel.controls.opacity_slider.setValue(60)
+        qapp.processEvents()
+        assert viewer.mode == "slice"
+        assert viewer.opacity == pytest.approx(0.6)
+        camera = viewer.plotter.camera
+        camera_before = _camera_vector(camera)
+        geometry_before = viewer.geometry_revision
+
+    updates_before = viewer.temperature_update_count if viewer is not None else 0
+    assert _wait_until(
+        lambda: viewer is None or viewer.temperature_update_count > updates_before,
+        2000,
+    )
+    if viewer is not None:
+        assert viewer.mode == "slice"
+        assert viewer.geometry_revision == geometry_before
+        camera_after = _camera_vector(camera)
+        np.testing.assert_allclose(camera_after, camera_before)
+
+    # Acelerar para terminar de forma automatica y no bloqueante.
+    panel.speed_combo.setCurrentIndex(panel.speed_combo.findData(4.0))
+    qapp.processEvents()
+    assert _wait_until(lambda: controller.state == "finished", 4000)
+    qapp.processEvents()
+    assert controller.state == "finished"
+    assert window._compute_timer.isActive() is False
+    assert window._render_timer.isActive() is False
+    assert panel.export_button.isEnabled() is True
+    assert window.action_export.isEnabled() is True
+    assert window.config_panel.is_editable is True
+    assert "finalizada" in window.status_label.text().lower()
+
+    metrics = window.metrics_panel
+    snapshot = controller.metrics_snapshot()
+    assert snapshot["time"] == pytest.approx(0.030)
+    assert snapshot["progress"] == pytest.approx(1.0)
+    assert metrics.time_label.text().startswith("0.0300 s")
+    assert metrics.iteration_label.text().endswith("/ 30")
+    assert metrics.progress_bar.value() == 100
+    assert metrics.homogenization_label.text() in {"Homogeneizada", "No homogeneizada"}
+    if snapshot["homogenization_time"] is None:
+        assert metrics.homogenization_time_label.text() == "—"
+    assert metrics.effective_diffusivity_label.text() == "No disponible"
+    assert metrics.graph_update_count > 0
+    assert metrics.history_length == len(controller.get_metrics_history())
+    variance_data = metrics.variance_line.get_ydata()
+    gradient_data = metrics.gradient_line.get_ydata()
+    history = controller.get_metrics_history()
+    assert len(variance_data) == len(history)
+    assert len(gradient_data) == len(history)
+    assert float(variance_data[0]) == pytest.approx(
+        history[0]["temperature_variance"]
+    )
+    assert float(gradient_data[-1]) == pytest.approx(
+        history[-1]["thermal_gradient"]
+    )
+    messages = window.messages_view.toPlainText().lower()
+    assert "simulación iniciada" in messages
+    assert "simulación finalizada" in messages
+
+
+def test_manual_step_and_pause_keep_camera_and_reset_restores_exact_state(
+    window_factory, qapp
+):
+    config = _short_interactive_config(
+        max_time=0.010,
+        distribution="random",
+        density=0.15,
+        seed=7,
+    )
+    controller = GuiController(config=config)
+    window = window_factory(
+        controller=controller,
+        compute_interval_ms=30,
+        render_interval_ms=30,
+        graph_interval_s=0.0,
+    )
+    window.show()
+    qapp.processEvents()
+    window.prepare_simulation()
+    qapp.processEvents()
+
+    initial_temperature = window.initial_temperature().copy()
+    initial_mask = window.obstacle_mask().copy()
+    viewer = window.visualization_panel.viewer if window.visualization_panel else None
+    if viewer is not None:
+        camera = viewer.plotter.camera
+        viewer.rotate_camera(25.0)
+        camera_rotated = _camera_vector(camera)
+
+    window.simulation_panel.step_button.click()
+    qapp.processEvents()
+    assert controller.state == "prepared"
+    assert controller.session.get_iteration() == 1
+    assert window.metrics_panel.iteration_label.text().startswith("1 /")
+    if viewer is not None:
+        np.testing.assert_allclose(_camera_vector(camera), camera_rotated)
+    assert not np.array_equal(controller.get_current_temperature(), initial_temperature)
+
+    window.simulation_panel.start_button.click()
+    assert _wait_until(lambda: controller.session.get_iteration() > 1, 2000)
+    window.simulation_panel.pause_button.click()
+    qapp.processEvents()
+    assert controller.state == "paused"
+    paused_iteration = controller.session.get_iteration()
+    paused_time = controller.session.get_time()
+    window.simulation_panel.step_button.click()
+    qapp.processEvents()
+    assert controller.session.get_iteration() == paused_iteration + 1
+
+    window.simulation_panel.reset_button.click()
+    qapp.processEvents()
+    assert controller.state == "prepared"
+    assert controller.session.get_iteration() == 0
+    assert controller.session.get_time() == pytest.approx(0.0)
+    np.testing.assert_array_equal(controller.get_current_temperature(), initial_temperature)
+    np.testing.assert_array_equal(controller.get_obstacle_mask(), initial_mask)
+    if viewer is not None:
+        np.testing.assert_allclose(_camera_vector(camera), camera_rotated)
+    assert window.metrics_panel.iteration_label.text().startswith("0 /")
+    assert window.metrics_panel.progress_bar.value() == 0
+    assert "reiniciada" in window.messages_view.toPlainText().lower()
+
+
+def test_window_export_results_interactive_and_rejects_overwrite(
+    window_factory, qapp, tmp_path
+):
+    controller = GuiController(config=_short_interactive_config(max_time=0.008))
+    window = window_factory(
+        controller=controller,
+        compute_interval_ms=15,
+        render_interval_ms=20,
+        graph_interval_s=0.0,
+    )
+    window.show()
+    qapp.processEvents()
+    window.prepare_simulation()
+    qapp.processEvents()
+    assert window.export_results_to(tmp_path / "before_finish") is None
+    assert not (tmp_path / "before_finish").exists()
+
+    window.simulation_panel.speed_combo.setCurrentIndex(
+        window.simulation_panel.speed_combo.findData(4.0)
+    )
+    qapp.processEvents()
+    window.simulation_panel.start_button.click()
+    assert _wait_until(lambda: controller.state == "finished", 3000)
+    qapp.processEvents()
+    assert window.action_export.isEnabled() is True
+
+    output = tmp_path / "gui_export"
+    paths = window.export_results_to(output)
+    qapp.processEvents()
+    assert paths is not None
+    metadata = json.loads((output / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["origin"] == "experimental"
+    assert metadata["interactive"] is True
+    assert metadata["execution_mode"] == "interactive"
+    assert metadata["source"] == "gui_interactive"
+    assert "exportados" in window.messages_view.toPlainText().lower()
+
+    before = (output / "summary.csv").read_bytes()
+    assert window.export_results_to(output) is None
+    qapp.processEvents()
+    assert (output / "summary.csv").read_bytes() == before
+    assert "no se pudieron exportar" in window.messages_view.toPlainText().lower()
+
+
+def test_metrics_panel_formats_unavailable_values_and_throttles_graphs(qapp):
+    from gui.metrics_panel import MetricsPanel
+
+    panel = MetricsPanel(graph_interval_s=100.0)
+    history = [
+        {
+            "time": 0.0,
+            "temperature_variance": 10.0,
+            "thermal_gradient": 5.0,
+        },
+        {
+            "time": 1.0,
+            "temperature_variance": 4.0,
+            "thermal_gradient": 2.0,
+        },
+    ]
+    snapshot = {
+        "prepared": True,
+        "time": 1.0,
+        "max_time": 2.0,
+        "iteration": 10,
+        "max_iterations": 20,
+        "progress": 0.5,
+        "temperature_mean": 30.0,
+        "temperature_min": 20.0,
+        "temperature_max": 40.0,
+        "temperature_variance": 4.0,
+        "thermal_gradient": 2.0,
+        "homogenized": False,
+        "homogenization_time": None,
+        "effective_diffusivity": None,
+        "effective_diffusivity_r2": None,
+    }
+    panel.update_metrics(snapshot, history=history, force=True)
+    assert panel.time_label.text() == "1.0000 s / 2.0000 s"
+    assert panel.iteration_label.text() == "10 / 20"
+    assert panel.progress_label.text() == "50.0 %"
+    assert panel.progress_bar.value() == 50
+    assert panel.temperature_min_label.text() == "20.000 °C"
+    assert panel.temperature_max_label.text() == "40.000 °C"
+    assert panel.temperature_mean_label.text() == "30.000 °C"
+    assert panel.variance_label.text() == "4.0000 K²"
+    assert panel.gradient_label.text() == "2.0000 K/m"
+    assert panel.homogenization_label.text() == "No homogeneizada"
+    assert panel.homogenization_time_label.text() == "—"
+    assert panel.effective_diffusivity_label.text() == "No disponible"
+    assert panel.graph_update_count == 1
+    np.testing.assert_allclose(panel.variance_line.get_xdata(), [0.0, 1.0])
+    np.testing.assert_allclose(panel.variance_line.get_ydata(), [10.0, 4.0])
+    np.testing.assert_allclose(panel.gradient_line.get_ydata(), [5.0, 2.0])
+
+    # Segunda llamada sin force: etiquetas si, grafica limitada.
+    updated = dict(snapshot)
+    updated["temperature_mean"] = 31.0
+    updated["homogenized"] = True
+    updated["homogenization_time"] = 0.75
+    updated["effective_diffusivity"] = 0.0002
+    updated["effective_diffusivity_r2"] = 0.98
+    panel.update_metrics(updated, history=history, force=False)
+    assert panel.temperature_mean_label.text() == "31.000 °C"
+    assert panel.homogenization_label.text() == "Homogeneizada"
+    assert panel.homogenization_time_label.text() == "0.7500 s"
+    assert "0.0002" in panel.effective_diffusivity_label.text()
+    assert "R²" in panel.effective_diffusivity_label.text()
+    assert panel.graph_update_count == 1
+    assert panel.label_update_count == 2
+
+    panel.update_metrics(updated, history=history, force=True)
+    assert panel.graph_update_count == 2
+
+    # Valores faltantes no se representan como cero.
+    panel.clear()
+    assert panel.time_label.text() == "—"
+    assert panel.iteration_label.text() == "—"
+    assert panel.progress_label.text() == "—"
+    assert panel.variance_label.text() == "—"
+    assert panel.gradient_label.text() == "—"
+    assert panel.homogenization_time_label.text() == "—"
+    assert panel.effective_diffusivity_label.text() == "No disponible"
+    assert panel.history_length == 0
 
 
 def test_gui_launch_message_when_pyside6_missing(monkeypatch, capsys):

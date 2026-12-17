@@ -20,7 +20,7 @@ solución completa de las tareas de los cinco integrantes.
 | `src/validation` (I2) | Implementado: validación de configuración, referencia analítica, RMSE, conservación, límites, aislamiento y convergencia. Evidencia real en `results/validation/`. |
 | `src/metrics` (I3) | Plantillas con firmas y `NotImplementedError`. **Pendiente I3:** métricas espaciales/temporales, `MetricsTracker` y difusividad efectiva por ventana de ajuste. |
 | `src/experimentation` (I4) | `expand_experiment_plan` (45 configuraciones), orquestador `run_experiment`/`run_experiment_batch`, exportador CSV/JSON/NPZ, preflight/CLI y sesión incremental `SimulationSession`. |
-| `src/gui` (I4) | GUI V0.6 con PySide6 y visor PyVista/PyVistaQt (dependencias opcionales): configuración, validación I2, preparación/invalidación de sesiones, visualización 3D del campo y obstáculos, escala térmica fija, opacidad, visibilidad y cortes XY/XZ/YZ. **Pendiente I4:** animación/reproducción interactiva (V0.7), métricas dinámicas y ejecución gráfica de lotes. |
+| `src/gui` (I4) | GUI V0.7 con PySide6, visor PyVista/PyVistaQt, simulación interactiva no bloqueante con `QTimer` (iniciar/pausar/reanudar/paso/reiniciar/velocidad), estados explícitos, métricas y gráficas temporales de I3, y exportación interactiva sin sobrescritura. **Pendiente I4:** ejecución gráfica de lotes; sin nuevas métricas científicas. |
 | `src/analysis` (I5) | `load_results` para resultados reales o sintéticos. **Pendiente I5:** estadísticas, tablas y gráficas comparativas. |
 | `fixtures/` | Datos **sintéticos** reproducibles, mocks de I1/I2/I3 y 45 ejecuciones sintéticas coherentes. |
 | `notebooks/` | Cinco notebooks iniciales válidos con ejemplos mínimos y secciones TODO. |
@@ -68,7 +68,7 @@ heat-diffusion/
 │   ├── validation/           # I2: validate_config, analítica, verificación, convergencia
 │   ├── metrics/              # I3: métricas espaciales, temporales y tracker
 │   ├── experimentation/      # I4: runner, exporter, preflight, CLI, visualization
-│   ├── gui/                  # I4: GUI PySide6 + visor PyVista (V0.6)
+│   ├── gui/                  # I4: GUI PySide6 + visor PyVista + simulación interactiva (V0.7)
 │   └── analysis/             # I5: load_results, statistics, plots, tables
 ├── contracts/                # especificaciones e interfaces (fuente de verdad)
 ├── configs/                  # baseline, pilot, experiment_plan, validation
@@ -88,7 +88,7 @@ responsable.
 | **I1** | `src/simulation/` | Extender el simulador de la segunda entrega con obstáculos aislantes y distribuciones `random`, `ordered`, `grouped`; actualización incremental, condiciones iniciales/máscaras personalizadas, reset exacto y getters seguros. |
 | **I2** | `src/validation/` | Validar el simulador de I1: `validate_config`, solución analítica, RMSE, estabilidad, conservación de energía, límites térmicos, aislamiento de obstáculos y convergencia espacial/temporal. No crea un segundo simulador. |
 | **I3** | `src/metrics/` | Implementar métricas sobre celdas libres, criterios de homogenización, difusividad efectiva mediante ventana de ajuste válida, `MetricsTracker` incremental y mantener el diseño experimental de 45 ejecuciones. |
-| **I4** | `src/experimentation/`, `src/gui/` | Expandir el plan, ejecutar simulaciones con I1+I2+I3, exportar CSV/JSON/NPZ, mantener `app.py` y desarrollar la GUI interactiva (configuración/inicialización V0.5; visualización 3D pendiente). |
+| **I4** | `src/experimentation/`, `src/gui/` | Expandir el plan, ejecutar simulaciones con I1+I2+I3, exportar CSV/JSON/NPZ, mantener `app.py` y desarrollar la GUI interactiva (configuración V0.5, visor 3D V0.6, simulación interactiva V0.7). |
 | **I5** | `src/analysis/` | Cargar resultados, calcular estadísticas descriptivas, generar tablas y gráficas comparativas e interpretar resultados sin confundir repeticiones con muestras temporales. |
 
 ## 6. Dependencias entre componentes
@@ -204,8 +204,9 @@ pruebas que simulan validar funcionalidades inexistentes.
 Las pruebas de widgets de la GUI (`tests/test_gui.py`) requieren PySide6 y se
 omiten automáticamente si no está instalado; las del controlador y la lógica
 de configuración se ejecutan siempre. Las pruebas del visor
-(`tests/test_visualization.py`) requieren además PyVista y PyVistaQt. En
-entornos sin pantalla se usa `QT_QPA_PLATFORM=offscreen` y
+(`tests/test_visualization.py`) requieren además PyVista y PyVistaQt. Las
+pruebas del controlador interactivo (`tests/test_controller.py`) no requieren
+Qt. En entornos sin pantalla se usa `QT_QPA_PLATFORM=offscreen` y
 `PYVISTA_OFF_SCREEN=true`.
 
 ## 11. Flujo de experimentación
@@ -278,51 +279,48 @@ timeseries = data["timeseries"]
 - Las funciones `calculate_statistics`, `generate_comparison_tables` y
   `generate_comparison_plots` están pendientes de implementación por I5.
 
-## 13. GUI de configuración y visualización 3D (I4 V0.6)
+## 13. GUI de configuración, visualización y simulación interactiva (I4 V0.7)
 
 ```bash
 python -m pip install -e ".[gui]"   # PySide6 + PyVista + PyVistaQt (opcional)
 python app.py
 ```
 
-La GUI V0.6 utiliza PySide6 y un visor PyVista integrado con PyVistaQt en
-`src/gui/` (`controller.py`, `controls.py`, `window.py`, `visualization.py`);
-`app.py` y `experimentation.gui.launch()` son puntos de entrada perezosos. Si
-PySide6 no está instalado, `python app.py` muestra un mensaje con la
-instrucción de instalación sin afectar a la ejecución por terminal. Si faltan
-PyVista/PyVistaQt, la interfaz de configuración sigue abriéndose y el panel
-central muestra un aviso de dependencias faltantes.
+La GUI V0.7 utiliza PySide6, un visor PyVista/PyVistaQt y ejecución temporal
+no bloqueante con `QTimer` en `src/gui/` (`controller.py`, `controls.py`,
+`window.py`, `visualization.py`, `metrics_panel.py`); `app.py` y
+`experimentation.gui.launch()` son puntos de entrada perezosos. Si PySide6 no
+está instalado, `python app.py` muestra un mensaje con la instrucción de
+instalación sin afectar a la ejecución por terminal. Si faltan
+PyVista/PyVistaQt, la configuración y la ejecución interactiva siguen
+disponibles con el panel central mostrando un aviso.
 
-La ventana tiene tres regiones redimensionables: panel izquierdo de
-configuración, panel central con visor tridimensional y panel inferior de
-estado/validaciones/mensajes. Incluye:
+Incluye:
 
-- configuración de obstáculos (`none`, `random`, `ordered`, `grouped`), densidad
-  sincronizada slider/entrada numérica, semilla y tiempo máximo;
-- sección colapsable «Opciones avanzadas» con `Nx`, `Ny`, `Nz` independientes
-  que conservan `dx` y recalculan `domain_size`;
-- resumen físico de solo lectura y preservación de parámetros internos;
-- menú de cargar, guardar y restablecer (`configs/baseline.json`);
-- validación interactiva I2 y botón «Preparar simulación» (`SimulationSession`
-  en `t = 0`, sin avanzar);
-- visor 3D basado en celdas discretas (`ImageData` + celdas extraídas una sola
-  vez): campo térmico de celdas libres con barra de colores en °C y escala fija
-  según el estado inicial, obstáculos con representación independiente (sin
-  temperatura física), ejes de orientación/dominio y soporte de dominios
-  rectangulares;
-- controles compactos de cámara (rotar, zoom, restablecer perspectiva),
-  opacidad del campo, visibilidad de obstáculos y cortes internos XY/XZ/YZ con
-  slider cuyos límites se adaptan a la dimensión del eje normal;
-- actualización incremental preparada para V0.7: `initialize_field`,
-  `update_temperature`, `set_opacity`, `set_obstacles_visible`, `set_slice`,
-  `show_full_domain`, `reset_camera`, `clear`; la temperatura se actualiza
-  reutilizando mallas/actores y sin mover la cámara;
-- identificación visible de dependencias reales o provisionales y aviso de
-  visualización desactualizada tras cambiar la configuración.
+- configuración de obstáculos, malla rectangular y condiciones físicas de
+  solo lectura; menú de cargar/guardar/restablecer; validación I2 y preparación
+  de `SimulationSession`;
+- visor 3D de celdas discretas con campo térmico en escala fija, obstáculos
+  independientes, ejes, opacidad, visibilidad, cámara y cortes XY/XZ/YZ;
+- controles de simulación separados: **Iniciar**, **Pausar**, **Reanudar**,
+  **Avanzar paso**, **Reiniciar** y velocidad `0.25×/0.5×/1×/2×/4×` (modifica
+  iteraciones por actualización de cálculo, nunca `dt`);
+- estados explícitos **Sin preparar / Preparada / En ejecución / Pausada /
+  Finalizada / Error**, con bloqueo de parámetros físicos/geométricos durante
+  ejecución o pausa y recuperación exacta del estado inicial al reiniciar;
+- ejecución no bloqueante con temporizadores separados para cálculo y
+  renderizado; el visor se actualiza reutilizando mallas/actores y conservando
+  cámara, cortes y opacidad durante la ejecución;
+- panel compacto de métricas (tiempo, iteración, progreso, T mín/máx/media,
+  varianza, gradiente, homogenización, tiempo de homogenización y difusividad
+  efectiva cuando I3 los reporta) y gráficas temporales de varianza/gradiente
+  con frecuencia limitada;
+- exportación de una simulación finalizada mediante el exportador V0.3, con
+  metadatos que identifican `execution_mode="interactive"` y sin
+  sobrescritura por defecto.
 
-No incluye todavía reproducción continua, inicio/pausa/reanudación, control de
-velocidad, gráficas dinámicas ni ejecución gráfica de lotes. La GUI **no** es
-necesaria para ejecutar las 45 simulaciones por lotes. Detalles y
+No incluye ejecución gráfica de lotes ni nuevas métricas científicas. La GUI
+**no** es necesaria para ejecutar las 45 simulaciones por lotes. Detalles y
 comprobaciones manuales en [`src/gui/README.md`](src/gui/README.md).
 
 ## 14. Convenciones de desarrollo colaborativo

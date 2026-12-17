@@ -6,14 +6,15 @@ Configurar y ejecutar simulaciones individuales de difusión térmica usando los
 componentes de I1 (`simulation`), I2 (`validation`) e I3 (`metrics`), exportar
 resultados según `contracts/output_spec.md` y, en etapas posteriores,
 implementar la visualización. Esta entrega corresponde a
-**I4 V0.1 + V0.2 + V0.3 + V0.4 + V0.5 + V0.6**: gestión de configuraciones,
-dependencias explícitas, ejecución individual incremental, expansión dinámica
-del plan, ejecución secuencial por lotes con progreso, exportación
-reproducible, preflight científico, CLI de terminal, GUI PySide6 de
-configuración/inicialización y visor tridimensional PyVista/PyVistaQt (el
-paquete `src/gui/` tiene su propio README). No incluye paralelismo, animación
-o reproducción interactiva, análisis estadístico nuevo ni ejecuta
-automáticamente las 45 simulaciones oficiales.
+**I4 V0.1 + V0.2 + V0.3 + V0.4 + V0.5 + V0.6 + V0.7**: gestión de
+configuraciones, dependencias explícitas, ejecución individual incremental,
+expansión dinámica del plan, ejecución secuencial por lotes con progreso,
+exportación reproducible, preflight científico, CLI de terminal, GUI PySide6
+de configuración/inicialización, visor tridimensional PyVista/PyVistaQt y
+simulación interactiva no bloqueante con métricas y exportación (el paquete
+`src/gui/` tiene su propio README). No incluye paralelismo, ejecución gráfica
+de lotes, nuevas métricas científicas ni ejecuta automáticamente las 45
+simulaciones oficiales.
 
 ## Estado de los módulos de los que depende I4
 
@@ -179,6 +180,35 @@ ejecución desde terminal no importa bibliotecas gráficas.
 6. Sin reproducción continua, pausa/reanudación, velocidad, gráficas dinámicas
    ni ejecución gráfica de lotes.
 
+## Alcance obligatorio de I4 V0.7 (simulación interactiva)
+
+1. `GuiController` añade una máquina de estados explícita (`Sin preparar`,
+   `Preparada`, `En ejecución`, `Pausada`, `Finalizada`, `Error`) con
+   `start`, `pause`, `resume`, `step_once`, `advance_running`, `reset`,
+   `discard_session` y `set_speed`. La velocidad (`0.25×`–`4×`) cambia solo
+   las iteraciones por tick de cálculo, nunca `dt`.
+2. La ventana ejecuta bloques pequeños con `QTimer` no bloqueante y
+   temporizadores separados de cálculo y renderizado; durante ejecución y
+   pausa se puede interactuar con cámara, opacidad, obstáculos y cortes. El
+   visor reutiliza mallas/actores y conserva la cámara.
+3. Los parámetros físicos/geométricos se bloquean durante ejecución o pausa
+   (widgets y controlador) y se habilitan tras reiniciar o descartar.
+   `SimulationSession.reset()` recupera exactamente campo y máscara iniciales
+   sin regenerar obstáculos.
+4. `metrics_panel.py` muestra tiempo, iteración, progreso, temperaturas,
+   varianza, gradiente, homogenización, tiempo de homogenización y difusividad
+   efectiva a partir de I3, con gráficas temporales de varianza/gradiente y
+   frecuencia de actualización limitada. Los valores no disponibles no se
+   representan como cero.
+5. Exportación de simulaciones finalizadas mediante el exportador V0.3, con
+   `execution_mode="interactive"`, `interactive=true`,
+   `source="gui_interactive"`, `official_batch=false` en `metadata.json`,
+   `origin` experimental o synthetic según dependencias y sin sobrescritura por
+   defecto.
+6. Pruebas nuevas de controlador, temporizadores, métricas, exportación,
+   equivalencia numérica GUI/terminal, distribuciones de obstáculos y dominio
+   rectangular.
+
 ## Arquitectura
 
 ```text
@@ -195,10 +225,11 @@ src/experimentation/
 
 src/gui/
 ├── __init__.py        # launch() perezoso y GuiController
-├── controller.py      # configuración, validación I2 y SimulationSession sin Qt
-├── controls.py        # widgets de parámetros y controles de visualización
+├── controller.py      # configuración, estados, SimulationSession, métricas y exportación
+├── controls.py        # paneles de configuración, ejecución y visualización
 ├── visualization.py   # visor 3D PyVista/PyVistaQt y panel central
-├── window.py          # ventana principal de tres regiones
+├── metrics_panel.py   # métricas y gráficas temporales de I3
+├── window.py          # ventana principal, QTimer y eventos
 └── README.md
 ```
 
@@ -212,6 +243,7 @@ tests/
 ├── test_exporter.py
 ├── test_preflight.py
 ├── test_cli.py
+├── test_controller.py
 ├── test_gui.py
 ├── test_visualization.py
 └── test_integration.py
@@ -728,7 +760,7 @@ python -m pytest tests/test_preflight.py tests/test_cli.py -q
 python -m pytest -q
 python -m experimentation --plan configs/experiment_plan.json --check-only
 python -m pip install -e ".[gui]"   # PySide6 + PyVista + PyVistaQt (opcional)
-python app.py   # abre la GUI V0.6 de configuración y visualización 3D
+python app.py   # abre la GUI V0.7 de simulación interactiva
 ```
 
 ## Limitaciones e incompatibilidades pendientes
@@ -741,13 +773,14 @@ python app.py   # abre la GUI V0.6 de configuración y visualización 3D
   `effective_diffusivity_fit_window = null`; no se estima `D_eff` (WARNING no
   bloqueante permitido por el contrato de I3).
 - **Visualización/GUI:** `src/experimentation/visualization.py` contiene las
-  plantillas estáticas de gráficas; el visor 3D interactivo vive en
-  `src/gui/visualization.py` con PyVista/PyVistaQt (V0.6). La GUI permite
-  configurar, validar, preparar sesiones y visualizar el campo y obstáculos con
-  escala térmica fija, opacidad y cortes XY/XZ/YZ, además de exponer
-  `update_temperature` para V0.7. Aún no incluye reproducción continua,
-  animación, pausa/velocidad ni ejecución gráfica de lotes. PySide6, PyVista y
-  PyVistaQt son opcionales; las pruebas de widgets/visor se omiten si faltan.
+  plantillas estáticas de gráficas de análisis; el visor 3D interactivo y la
+  simulación interactiva viven en `src/gui/` con PySide6/PyVista/PyVistaQt
+  (V0.6/V0.7). La GUI permite configurar, validar, preparar sesiones,
+  visualizar el campo y obstáculos, ejecutar/pausar/reanudar/avanzar/reiniciar
+  con `QTimer`, consultar métricas y gráficas de I3 y exportar resultados
+  interactivos sin sobrescritura. No incluye ejecución gráfica de lotes ni
+  nuevas métricas científicas. PySide6, PyVista y PyVistaQt son opcionales; las
+  pruebas de widgets/visor se omiten si faltan.
 - **Exportación:** no hay exportación incremental a nivel de fila dentro de una
   simulación (solo por simulación finalizada con `ProgressiveExporter`); una
   exportación con `overwrite=True` reemplaza los archivos obligatorios pero no

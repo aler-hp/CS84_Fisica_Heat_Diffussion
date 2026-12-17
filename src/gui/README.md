@@ -1,240 +1,233 @@
-# GUI de configuración y visualización 3D (`src/gui/`) — Responsable: I4
+# GUI de simulación interactiva (`src/gui/`) — Responsable: I4
 
 ## Objetivo
 
-Interfaz gráfica V0.6 con **PySide6**, **PyVista** y **PyVistaQt** para
-configurar, validar e inicializar simulaciones individuales y visualizar el
-campo térmico tridimensional y los obstáculos. Incluye la interfaz incremental
-necesaria para la simulación interactiva de V0.7.
+Interfaz gráfica V0.7 con **PySide6**, **PyVista** y **PyVistaQt** para
+configurar, validar, inicializar y ejecutar de forma interactiva simulaciones
+individuales, visualizar el campo térmico tridimensional y analizar métricas
+temporales generadas por I3. La ejecución experimental por terminal no
+requiere ninguna biblioteca gráfica.
 
-No incluye todavía reproducción continua, inicio/pausa/reanudación, control de
-velocidad, gráficas dinámicas de métricas ni ejecución gráfica de lotes.
-
-PySide6, PyVista y PyVistaQt son **dependencias opcionales** (`extra` `gui`):
-la ejecución experimental desde terminal (`python -m experimentation`, runner,
-exportador, análisis) no requiere bibliotecas gráficas.
+No incluye ejecución gráfica de lotes ni nuevas métricas científicas.
 
 ## Estructura
 
 ```text
 src/gui/
-├── __init__.py        # launch() con importación diferida y GuiController
-├── controller.py      # lógica sin Qt: configuración, validación I2 y SimulationSession
-├── controls.py        # widgets de parámetros y controles de visualización
-├── window.py          # ventana principal de tres regiones redimensionables
-├── visualization.py   # visor PyVista/PyVistaQt y panel central
+├── __init__.py        # launch() perezoso y GuiController
+├── controller.py      # configuración, estados, sesión, métricas y exportación (sin Qt)
+├── controls.py        # paneles de configuración, simulación y visualización
+├── window.py          # ventana principal, QTimer no bloqueante y eventos
+├── visualization.py   # visor PyVista/PyVistaQt y controles visuales
+├── metrics_panel.py   # métricas instantáneas y gráficas temporales (I3)
 └── README.md
 app.py                 # punto de entrada python app.py
-tests/test_gui.py      # pruebas de V0.5 (controlador y widgets)
-tests/test_visualization.py  # pruebas del visor y de la integración 3D
+tests/test_controller.py     # estados, avance, reset, métricas y exportación
+tests/test_gui.py            # widgets, temporizadores y controles
+tests/test_visualization.py  # visor 3D y correspondencia geometry/field
 ```
 
 `src/experimentation/gui.py` conserva el punto de entrada histórico
 `experimentation.launch()` como envoltorio perezoso de `gui.launch()`.
 
-## Instalación
+## Instalación y ejecución
 
 ```bash
 python -m pip install -e ".[dev]"        # infraestructura y pruebas sin GUI
 python -m pip install -e ".[gui]"        # PySide6 + PyVista + PyVistaQt
-# o ambos extras:
-python -m pip install -e ".[dev,gui]"
-```
-
-## Ejecución
-
-```bash
 python app.py
 ```
 
-- Si falta PySide6, `app.py` muestra un mensaje con la instrucción de
-  instalación y termina con código distinto de cero.
-- Si PySide6 está instalado pero faltan PyVista/PyVistaQt, la ventana de
-  configuración sigue abriéndose y el panel central muestra un aviso de
-  dependencias faltantes; el resto de funciones de V0.5 siguen disponibles.
-- Los flujos de terminal no importan PySide6, PyVista ni PyVistaQt.
+- Si falta PySide6, `app.py` muestra la instrucción de instalación y termina
+  con código distinto de cero.
+- Si faltan PyVista/PyVistaQt, la configuración y la ejecución interactiva
+  siguen disponibles y el panel central muestra un aviso de dependencias
+  faltantes.
+- La ejecución de terminal no importa PySide6, PyVista ni PyVistaQt.
 
-## Panel de configuración (izquierdo)
+## Flujo de uso
 
-- Distribución de obstáculos: `none`, `random`, `ordered` y `grouped`. Sin
-  obstáculos la densidad se fija en cero; en `ordered` la semilla se
-  deshabilita y se guarda como `null`.
-- Densidad: slider y entrada numérica sincronizados (0–100 % ↔ fracción
-  `[0, 1]`).
-- Semilla y tiempo máximo (`simulation.max_time`).
-- **Opciones avanzadas (malla)**: sección colapsable cerrada por defecto con
-  `Nx`, `Ny`, `Nz` independientes. Conserva `dx` y recalcula `domain_size`;
-  muestra celdas totales y dimensiones físicas en solo lectura.
-- **Condiciones físicas (solo lectura)**: material, difusividad, frontera,
-  `dt`, temperaturas y tamaño de la región caliente. No hay controles
-  editables para parámetros internos; se conservan al cargar, modificar y
-  guardar JSON.
-- Menú: cargar configuración, guardar configuración, restablecer
-  (`configs/baseline.json`), validar y preparar simulación.
+1. Ajustar la configuración en el panel izquierdo (el panel de ejecución está
+   separado en su propio grupo).
+2. Pulsar **«Preparar simulación»**: se valida con I2, se crea
+   `SimulationSession` en `t = 0` y se muestra el campo inicial en el visor.
+3. Usar los controles de ejecución:
+   - **Iniciar**: comienza la evolución temporal (`Preparada → En ejecución`).
+   - **Pausar**: detiene temporalmente sin modificar campo ni máscara
+     (`En ejecución → Pausada`).
+   - **Reanudar**: continúa desde el estado actual (`Pausada → En ejecución`).
+   - **Avanzar paso**: ejecuta exactamente una iteración en estado `Preparada`
+     o `Pausada`.
+   - **Reiniciar**: llama a `SimulationSession.reset()` y recupera exactamente
+     el campo y la máscara originales sin regenerar obstáculos.
+   - **Velocidad**: `0.25×`, `0.5×`, `1×`, `2×`, `4×`. Modifica únicamente
+     las iteraciones procesadas por tick de cálculo; nunca cambia
+     `simulation.dt` ni la física.
+   - **Exportar resultados**: habilitado solo en estado `Finalizada`; usa el
+     exportador V0.3 y no sobrescribe directorios con resultados previos.
+4. El panel derecho muestra métricas y gráficas; el panel inferior muestra
+   estado, validaciones, dependencias y mensajes.
 
-## Visor tridimensional (panel central)
+## Estados de la GUI
 
-Al pulsar «Preparar simulación»:
+| Estado | Etiqueta | Controles de ejecución |
+|---|---|---|
+| `unprepared` | Sin preparar | Configuración editable; ejecución deshabilitada. |
+| `prepared` | Preparada | Iniciar, Avanzar paso y Reiniciar habilitados; configuración editable (si cambia, la sesión se invalida). |
+| `running` | En ejecución | Pausar y Reiniciar habilitados; pasos/velocidad según estado; parámetros físicos/geométricos bloqueados; controles visuales habilitados. |
+| `paused` | Pausada | Reanudar, Avanzar paso y Reiniciar habilitados; parámetros bloqueados; controles visuales habilitados. |
+| `finished` | Finalizada | Exportar y Reiniciar habilitados; configuración editable para iniciar otra preparación. |
+| `error` | Error | Se informa el error; sin sesión activa o conservando la escena; configuración editable para corregir. |
 
-1. Se valida la configuración mediante I2 y se inicializa `SimulationSession`
-   sin avanzar pasos.
-2. Se obtienen el campo térmico inicial y la máscara de obstáculos.
-3. El visor construye o reemplaza la escena con la malla de celdas libres y la
-   malla independiente de obstáculos.
-4. El panel inferior muestra el estado y el visor queda habilitado para sus
-   controles.
+El bloqueo de parámetros se aplica tanto en los widgets (`ConfigurationPanel.
+set_editable`) como en `GuiController` (`RuntimeError` si se intenta modificar
+en ejecución o pausa). El menú **Simulación → Descartar sesión** vuelve a
+`Sin preparar` y limpia visor y métricas.
 
-Representación:
+## Ejecución no bloqueante
 
-- **Campo térmico**: una única malla de celdas libres coloreada por
-  temperatura con `coolwarm`, bordes discretos y barra de colores titulada
-  `Temperatura (°C)`. La escala `(T_min, T_max)` se fija a partir de las
-  celdas libres del estado inicial de cada simulación y no se reajusta en
-  actualizaciones posteriores.
-- **Obstáculos**: malla y actor independientes de color gris oscuro, sin
-  escalares de temperatura ni participación en la barra de colores. Los
-  valores térmicos almacenados en celdas bloqueadas se ignoran.
-- **Ejes**: tríada de orientación X/Y/Z y ejes de dominio con coordenadas
-  físicas en metros.
-- **Correspondencia NumPy–PyVista**: `temperature[i, j, k]` ocupa la celda
-  `[i·dx,(i+1)·dx] × [j·dx,(j+1)·dx] × [k·dx,(k+1)·dx]`, con centro
-  `((i+0.5)·dx, (j+0.5)·dx, (k+0.5)·dx)`. La malla `ImageData` usa
-  dimensiones `(Nx+1, Ny+1, Nz+1)` y los arreglos se asignan con
-  `ravel(order="F")` para respetar el orden X-rápido de VTK. No se crea un
-  objeto por celda ni se transpone el campo.
+- `QTimer` de cálculo (`compute_interval_ms`, 40 ms por defecto) llama a
+  `GuiController.advance_running()`, que avanza
+  `max(1, round(4 · velocidad))` iteraciones por tick.
+- `QTimer` de renderizado (`render_interval_ms`, 50 ms por defecto) actualiza
+  el visor y el panel de métricas a partir del último estado disponible.
+- Frecuencia de cálculo y de renderizado son independientes; durante
+  pausa/finalización los temporizadores se detienen.
+- El visor reutiliza mallas y actores (`update_temperature`) sin reconstruir
+  la escena ni restablecer la cámara; es posible rotar, cambiar opacidad,
+  ocultar obstáculos y mover cortes XY/XZ/YZ durante ejecución o pausa.
+- Se respetan los criterios de finalización de `SimulationSession`
+  (`max_time`, homogenización o rango térmico si están activos).
+- No se utiliza `QThread`: las mediciones con `QTimer` mantienen la interfaz
+  responsiva para las mallas y bloqueos configurados.
 
-### Controles de visualización
+## Panel de métricas (`metrics_panel.py`)
 
-Están separados de los parámetros físicos: modificarlos no invalida la sesión
-ni cambia la configuración.
+Valores mostrados (tomados de `get_current_metrics`, `get_metrics_summary` y
+`get_history` de la sesión; la GUI no recalcula métricas):
 
-- Botones de rotación (`⟲`, `⟳`), acercar/alejar (`＋`, `－`) y «Vista
-  inicial» para restablecer la cámara. También funciona la interacción de
-  ratón de PyVistaQt (arrastrar para rotar, rueda para zoom).
-- Opacidad del campo térmico (slider 0–100 %), aplicada al campo completo y al
-  corte activo. Los obstáculos mantienen su propia opacidad.
-- Casilla para mostrar/ocultar obstáculos.
-- Selector de vista: vista 3D o cortes internos `XY`, `XZ` y `YZ`.
-  - `XY` corta en Z (`0..Nz-1`).
-  - `XZ` corta en Y (`0..Ny-1`).
-  - `YZ` corta en X (`0..Nx-1`).
-- Slider de posición del corte; sus límites se adaptan automáticamente a la
-  dimensión del eje normal y se deshabilita en la vista 3D.
+- tiempo físico y tiempo máximo, iteración actual y total, progreso;
+- temperaturas mínima, máxima y promedio en celdas libres;
+- varianza espacial y gradiente térmico medio;
+- estado de homogenización, tiempo de homogenización y difusividad efectiva
+  (con `R²` si está disponible);
+- gráficas temporales de varianza y gradiente reutilizando el historial de I3.
 
-### Visualización desactualizada
+Los valores no disponibles se muestran como `—` o «No disponible», nunca como
+cero. La actualización de las gráficas está limitada por
+`graph_interval_s` (0.25 s por defecto), independientemente de la frecuencia
+de actualización de las etiquetas.
 
-Si se modifica la configuración después de preparar una simulación, la sesión
-se invalida y el visor conserva la escena anterior con un aviso visible de
-«Visualización desactualizada» hasta preparar una nueva simulación.
+## Exportación interactiva
+
+`GuiController.export_results(output_dir)` solo funciona en estado
+`Finalizada` y produce el contrato de salida V0.3 (`summary.csv`,
+`timeseries.csv`, `configurations.json`, `metadata.json`,
+`snapshots/<run_id>.npz`). Añade metadatos:
+
+```json
+{
+  "execution_mode": "interactive",
+  "interactive": true,
+  "source": "gui_interactive",
+  "official_batch": false,
+  "gui_version": "0.7"
+}
+```
+
+`origin` es `"experimental"` con componentes reales y `"synthetic"` con
+dependencias provisionales; las notas indican que es una simulación
+interactiva y, si aplica, que usa mocks/provisionales. La GUI no ofrece
+sobrescritura: un directorio con resultados previos produce
+`FileExistsError` y no se modifica.
+
+## Configuración y visor 3D (V0.5/V0.6)
+
+- Distribuciones `none/random/ordered/grouped`, densidad sincronizada
+  slider/entrada numérica, semilla y tiempo máximo; opciones avanzadas
+  colapsables `Nx/Ny/Nz` que conservan `dx`; resumen físico de solo lectura;
+  carga/guardado JSON y restablecimiento a `configs/baseline.json`.
+- Visor de celdas discretas con `ImageData` + celdas extraídas una vez, campo
+  térmico `coolwarm` con escala fija inicial y barra en °C, obstáculos en
+  malla/actor independiente sin temperatura física, ejes de orientación y
+  dominio, y correspondencia exacta NumPy–PyVista mediante
+  `ravel(order="F")`.
+- Controles visuales: rotar/zoom/restablecer cámara, opacidad del campo,
+  visibilidad de obstáculos y cortes XY/XZ/YZ con slider adaptado a la
+  dimensión del eje normal (`XY` corta en Z, `XZ` en Y, `YZ` en X).
+- Si se modifica la configuración tras preparar, la sesión se invalida y la
+  escena anterior se marca como «Visualización desactualizada».
+- Interfaz incremental del visor: `initialize_field`, `update_temperature`,
+  `set_opacity`, `set_obstacles_visible`, `set_slice`, `show_full_domain`,
+  `reset_camera`, `clear`, `rotate_camera`, `zoom_camera`.
 
 ### Dependencias reales y provisionales
 
 Por defecto se usan I1 (`HeatSimulator`), I2 (`validate_config`) e I3
-(`MetricsTracker`). En pruebas o desarrollo pueden inyectarse explícitamente
-`dependencies` (por ejemplo los mocks de `fixtures/`) en `GuiController`,
-`MainWindow` o `gui.launch`. La GUI identifica las dependencias provisionales
-y advierte que no constituyen evidencia física; no importa mocks
-silenciosamente desde `src/`.
+(`MetricsTracker`). Pueden inyectarse explícitamente `dependencies` (mocks de
+`fixtures/`) en `GuiController`, `MainWindow` o `gui.launch`; la GUI identifica
+las dependencias provisionales y advierte que no son evidencia física. No se
+importan mocks silenciosamente desde `src/`.
 
 ### Validación interactiva vs. preflight oficial
 
 «Validar configuración» delega en I2 mediante
-`experimentation.validate_configuration` y muestra errores/advertencias. No
-ejecuta `experimentation.run_preflight` ni exige el plan oficial de 45
-simulaciones. El preflight estricto sigue siendo responsabilidad de la CLI
+`experimentation.validate_configuration`; no ejecuta
+`experimentation.run_preflight` ni exige el plan oficial de 45 simulaciones.
+El preflight estricto sigue siendo responsabilidad de la CLI
 (`python -m experimentation --official`).
-
-## Interfaz del visor preparada para V0.7
-
-`ThermalVisualizationWidget` (y su envoltorio `VisualizationPanel`) exponen:
-
-```python
-initialize_field(temperature, mask, dx) -> None
-update_temperature(temperature) -> None
-set_opacity(value) -> None              # 0.0..1.0
-set_obstacles_visible(visible) -> None
-set_slice(axis, index) -> None          # "XY" | "XZ" | "YZ"
-show_full_domain() -> None
-reset_camera() -> None
-clear() -> None
-# auxiliares de cámara: rotate_camera(angle), zoom_camera(factor)
-```
-
-- `initialize_field` copia las entradas, valida formas/tipos y fija la escala
-  térmica inicial. Llamadas repetidas limpian la escena anterior, por lo que no
-  acumulan actores ni barras de colores.
-- `update_temperature` valida la forma, ignora celdas bloqueadas, actualiza
-  `cell_data` de las mallas existentes (completa y de corte) sin recrear
-  actores/geometría, sin cambiar la escala térmica fija y sin mover la cámara.
-- `clear()` elimina todos los objetos gráficos y reinicia el estado; conserva
-  las preferencias de opacidad y visibilidad de obstáculos.
-- Métodos auxiliares de consulta: `is_initialized`, `shape`, `dx`,
-  `temperature_range`/`initial_temperature_range`, `opacity`,
-  `obstacles_visible`, `mode`, `slice_axis`, `slice_index`,
-  `slice_dimension_for(axis)`, `geometry_revision`, `temperature_update_count`,
-  `field_mesh`, `obstacle_mesh`, `slice_field_mesh`, `slice_obstacle_mesh` y
-  actores asociados.
 
 ## Pruebas
 
 ```bash
-python -m pytest tests/test_visualization.py -q
+python -m pytest tests/test_controller.py -q
 python -m pytest tests/test_gui.py -q
+python -m pytest tests/test_visualization.py -q
 python -m pytest -q
 ```
 
-Las pruebas de widgets requieren PySide6; las del visor requieren además
-PyVista y PyVistaQt, y se omiten con `pytest.importorskip` si faltan. En
+Las pruebas de widgets requieren PySide6; las del visor requieren también
+PyVista y PyVistaQt y se omiten con `pytest.importorskip` si faltan. En
 entornos sin pantalla se usan `QT_QPA_PLATFORM=offscreen` y
 `PYVISTA_OFF_SCREEN=true`.
 
-Cobertura automatizada destacada:
+Cobertura principal:
 
-- caso base sin obstáculos y región caliente inicial;
-- distribuciones `random`, `ordered` y `grouped`;
-- correspondencia de índices con geometría visual mediante dominios
-  rectangulares y campos/máscaras asimétricos;
-- opacidad, visibilidad de obstáculos y controles de cámara;
-- cortes XY/XZ/YZ, celdas del plano y límites del slider;
-- conservación de la escala térmica al actualizar temperaturas;
-- reutilización de mallas/actores y cámara sin reconstrucción en
-  `update_temperature`;
-- inicialización repetida y `clear()` sin acumulación de actores;
-- no mutación de los arreglos de entrada;
-- integración con «Preparar simulación», aviso de visualización
-  desactualizada y controles que no invalidan la sesión;
-- ejecución por terminal sin importar bibliotecas gráficas.
+- estados y transiciones, pausa sin avance, paso único, finalización;
+- velocidad independiente de `dt` y del paso temporal físico;
+- reinicio exacto de campo/máscara sin regenerar obstáculos;
+- bloqueo de configuración en ejecución/pausa y habilitación tras reiniciar o
+  descartar;
+- equivalencia numérica GUI vs. `run_experiment` con caso base,
+  `random`, `ordered`, `grouped` y dominio rectangular;
+- exportación interactiva, metadatos y no sobrescritura;
+- temporizadores no bloqueantes, métricas/gráficas y conservación de cámara y
+  cortes durante actualizaciones;
+- formato de valores no disponibles y limitación de frecuencia de gráficas;
+- pruebas heredadas de V0.5/V0.6 y ausencia de importación de librerías
+  gráficas desde terminal.
 
 ## Comprobaciones manuales recomendadas
 
-Las pruebas automatizadas cubren mallas, actores, escala, cortes y estado, pero
-la apariencia final y la interacción de OpenGL requieren revisión visual
-manual:
+1. Ejecutar `python app.py`, preparar `baseline` e iniciar; verificar que la
+   interfaz responde, que el tiempo/iteración avanzan y que se puede rotar,
+   cambiar opacidad y usar cortes durante la ejecución.
+2. Pausar y comprobar que tiempo/iteración no cambian; avanzar un paso y
+   reanudar; dejar finalizar y comprobar la etiqueta `Finalizada`.
+3. Cambiar velocidad entre `0.25×` y `4×` y comprobar que cambia el ritmo de
+   avance sin cambiar el tiempo físico por iteración.
+4. Reiniciar y verificar que reaparecen exactamente la región caliente inicial
+   y la misma máscara de obstáculos.
+5. Exportar a un directorio nuevo y revisar `metadata.json`; intentar exportar
+   al mismo directorio y confirmar que no se sobrescribe.
+6. Probar `random`, `ordered`, `grouped` y un dominio rectangular; repetir
+   inicio/pausa/reanudación y observar las gráficas de varianza/gradiente y los
+   valores de homogenización/difusividad efectiva.
 
-1. Ejecutar `python app.py` y comprobar que la ventana muestra el panel de
-   configuración, el visor central y el panel inferior.
-2. Pulsar «Preparar simulación» con `baseline` y verificar la región caliente
-   centrada, la barra de colores 20–80 °C y los ejes de orientación/dominio.
-3. Arrastrar con el ratón para rotar, usar la rueda para zoom y comprobar que
-   «Vista inicial» restablece la perspectiva.
-4. Probar el slider de opacidad y la casilla de obstáculos; comprobar que los
-   obstáculos no aparecen coloreados por temperatura.
-5. Seleccionar `random`, `ordered` y `grouped`, preparar cada caso y revisar
-   que los obstáculos sean distinguibles y coherentes con la máscara.
-6. Cambiar `Nx`, `Ny`, `Nz` a un dominio rectangular (por ejemplo 9×12×15),
-   preparar y comprobar proporciones y orientación de ejes.
-7. Alternar vista 3D y cortes XY/XZ/YZ; mover el slider y verificar que los
-   planos muestran las celdas esperadas y que los límites cambian con el eje.
-8. Modificar un parámetro tras preparar y comprobar el aviso de visualización
-   desactualizada; preparar de nuevo y verificar que desaparece sin objetos
-   duplicados.
+## Limitaciones pendientes
 
-## Limitaciones y siguiente iteración (V0.7)
-
-- Sin reproducción continua, avanzar paso a paso, pausa/reanudación, reinicio
-  ni control de velocidad.
-- Sin gráficas dinámicas de métricas ni ejecución gráfica de lotes.
-- La visualización muestra el estado preparado y permite actualizarlo mediante
-  `update_temperature`, pero la GUI todavía no avanza la sesión.
+- Sin ejecución gráfica de lotes experimentales (sigue en la CLI).
+- Sin nuevas métricas científicas ni cambios al diseño experimental.
 - La edición de parámetros internos (`dx`, `dt`, difusividad, temperaturas,
-  tamaño de región caliente, umbrales) se realiza editando el JSON.
+  tamaño de región caliente, umbrales) continúa realizándose en los JSON.
+- La revisión visual OpenGL final requiere ejecución manual con pantalla real.

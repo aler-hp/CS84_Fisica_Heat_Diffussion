@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -32,8 +32,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .controller import GuiController
-from .controls import ConfigurationPanel
+from .controller import (
+    STATE_FINISHED,
+    STATE_PAUSED,
+    STATE_PREPARED,
+    STATE_RUNNING,
+    STATE_UNPREPARED,
+    GuiController,
+)
+from .controls import ConfigurationPanel, SimulationControlPanel
+from .metrics_panel import MetricsPanel
 
 
 def _format_number(value: Any, *, decimals: int | None = None) -> str:
@@ -54,6 +62,9 @@ class MainWindow(QMainWindow):
         *,
         dependencies: Any = None,
         parent: QWidget | None = None,
+        compute_interval_ms: int = 40,
+        render_interval_ms: int = 50,
+        graph_interval_s: float = 0.25,
     ) -> None:
         super().__init__(parent)
         if controller is not None and dependencies is not None:
@@ -63,14 +74,23 @@ class MainWindow(QMainWindow):
         self.controller = controller or GuiController(dependencies=dependencies)
         self._listener = self._on_controller_event
         self.controller.add_listener(self._listener)
+        self._render_pending = False
+        self._visualization_error_reported = False
+        self._compute_timer = QTimer(self)
+        self._compute_timer.setInterval(max(1, int(compute_interval_ms)))
+        self._compute_timer.timeout.connect(self._on_compute_tick)
+        self._render_timer = QTimer(self)
+        self._render_timer.setInterval(max(1, int(render_interval_ms)))
+        self._render_timer.timeout.connect(self._on_render_tick)
 
         self.setWindowTitle(
-            "Difusión térmica 3D — Configuración y visualización"
+            "Difusión térmica 3D — Simulación interactiva"
         )
-        self._build_ui()
+        self._build_ui(graph_interval_s=graph_interval_s)
         self._build_menu()
         self._connect_panel()
         self._refresh_from_config()
+        self._apply_controller_state()
         self._update_status()
         self.append_message(
             "Configuración predeterminada cargada (baseline). "
@@ -86,7 +106,7 @@ class MainWindow(QMainWindow):
             )
 
     # ------------------------------------------------------------------- UI
-    def _build_ui(self) -> None:
+    def _build_ui(self, *, graph_interval_s: float = 0.25) -> None:
         central = QWidget(self)
         root_layout = QVBoxLayout(central)
         root_layout.setContentsMargins(8, 8, 8, 8)
@@ -98,12 +118,20 @@ class MainWindow(QMainWindow):
         )
         self.horizontal_splitter.setChildrenCollapsible(False)
 
-        # Panel izquierdo: controles en area desplazable.
+        # Panel izquierdo: configuracion y controles de ejecucion separados.
         self.config_panel = ConfigurationPanel()
+        self.simulation_panel = SimulationControlPanel()
+        left_container = QWidget(self.horizontal_splitter)
+        left_layout = QVBoxLayout(left_container)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(6)
+        left_layout.addWidget(self.config_panel)
+        left_layout.addWidget(self.simulation_panel)
+        left_layout.addStretch(1)
         left_scroll = QScrollArea(self.horizontal_splitter)
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        left_scroll.setWidget(self.config_panel)
+        left_scroll.setWidget(left_container)
         self.config_scroll = left_scroll
         self.horizontal_splitter.addWidget(left_scroll)
 
@@ -136,9 +164,16 @@ class MainWindow(QMainWindow):
             fallback_layout.addWidget(fallback_label, 1)
             central_widget = self.visualization_fallback
         self.horizontal_splitter.addWidget(central_widget)
+
+        # Panel derecho: metricas compactas y graficas temporales de I3.
+        self.metrics_panel = MetricsPanel(
+            self.horizontal_splitter, graph_interval_s=graph_interval_s
+        )
+        self.horizontal_splitter.addWidget(self.metrics_panel)
         self.horizontal_splitter.setStretchFactor(0, 0)
         self.horizontal_splitter.setStretchFactor(1, 1)
-        self.horizontal_splitter.setSizes([360, 760])
+        self.horizontal_splitter.setStretchFactor(2, 0)
+        self.horizontal_splitter.setSizes([340, 620, 330])
         self.vertical_splitter.addWidget(self.horizontal_splitter)
 
         # Panel inferior: estado, validaciones y mensajes.
@@ -189,6 +224,11 @@ class MainWindow(QMainWindow):
         self.action_save.triggered.connect(self.save_config_dialog)
         file_menu.addAction(self.action_save)
 
+        self.action_export = QAction("Exportar resultados…", self)
+        self.action_export.setShortcut(QKeySequence("Ctrl+E"))
+        self.action_export.triggered.connect(self.export_results_dialog)
+        file_menu.addAction(self.action_export)
+
         file_menu.addSeparator()
         self.action_reset = QAction(
             "Restablecer valores predeterminados", self
@@ -211,6 +251,10 @@ class MainWindow(QMainWindow):
         self.action_prepare.triggered.connect(self.prepare_simulation)
         simulation_menu.addAction(self.action_prepare)
 
+        self.action_discard = QAction("Descartar sesión", self)
+        self.action_discard.triggered.connect(self.discard_session)
+        simulation_menu.addAction(self.action_discard)
+
     def _connect_panel(self) -> None:
         self.config_panel.distribution_changed.connect(
             self._on_distribution_changed
@@ -221,6 +265,13 @@ class MainWindow(QMainWindow):
         self.config_panel.grid_changed.connect(self._on_grid_changed)
         self.config_panel.validate_requested.connect(self.validate_configuration)
         self.config_panel.prepare_requested.connect(self.prepare_simulation)
+        self.simulation_panel.start_requested.connect(self.start_simulation)
+        self.simulation_panel.pause_requested.connect(self.pause_simulation)
+        self.simulation_panel.resume_requested.connect(self.resume_simulation)
+        self.simulation_panel.step_requested.connect(self.step_simulation)
+        self.simulation_panel.reset_requested.connect(self.reset_simulation)
+        self.simulation_panel.export_requested.connect(self.export_results_dialog)
+        self.simulation_panel.speed_changed.connect(self._on_speed_changed)
 
     # ------------------------------------------------------------- eventos GUI
     def _run_setter(self, callback, *args) -> None:
@@ -326,8 +377,174 @@ class MainWindow(QMainWindow):
         """Mascara de obstaculos de la sesion preparada o ``None``."""
         return self.controller.get_obstacle_mask()
 
+    # ------------------------------------------------- ejecucion interactiva
+    def _start_timers(self) -> None:
+        self._render_pending = True
+        if not self._compute_timer.isActive():
+            self._compute_timer.start()
+        if not self._render_timer.isActive():
+            self._render_timer.start()
+
+    def _stop_timers(self) -> None:
+        self._compute_timer.stop()
+        self._render_timer.stop()
+        self._render_pending = False
+
+    def _on_compute_tick(self) -> None:
+        if self.controller.state != STATE_RUNNING:
+            self._compute_timer.stop()
+            return
+        self.controller.advance_running()
+
+    def _on_render_tick(self) -> None:
+        if self.controller.state != STATE_RUNNING:
+            return
+        if self._render_pending:
+            self._render_pending = False
+            self._render_simulation(force=False)
+
+    def _render_simulation(self, *, force: bool = False) -> None:
+        session = self.controller.session
+        if session is None:
+            return
+        if (
+            self.visualization_panel is not None
+            and self.visualization_panel.viewer.is_initialized
+        ):
+            temperature = self.controller.get_current_temperature()
+            if temperature is not None:
+                try:
+                    self.visualization_panel.update_temperature(temperature)
+                except Exception as exc:  # noqa: BLE001 - se informa en la GUI
+                    if not self._visualization_error_reported:
+                        self._visualization_error_reported = True
+                        self.append_message(
+                            f"No se pudo actualizar la visualización 3D: {exc}",
+                            level="error",
+                        )
+        snapshot = self.controller.metrics_snapshot()
+        self.metrics_panel.update_metrics(
+            snapshot,
+            history_provider=self.controller.get_metrics_history,
+            force=force,
+        )
+        self._update_status()
+
+    def _refresh_metrics(self, *, force: bool = False) -> None:
+        snapshot = self.controller.metrics_snapshot()
+        self.metrics_panel.update_metrics(
+            snapshot,
+            history_provider=self.controller.get_metrics_history,
+            force=force,
+        )
+
+    def _apply_controller_state(self) -> None:
+        state = self.controller.state
+        self.simulation_panel.set_state(state)
+        editable = self.controller.is_config_editable
+        self.config_panel.set_editable(editable)
+        self.action_load.setEnabled(editable)
+        self.action_reset.setEnabled(editable)
+        self.action_prepare.setEnabled(editable)
+        self.action_validate.setEnabled(editable)
+        self.action_save.setEnabled(True)
+        self.action_discard.setEnabled(self.controller.session is not None)
+        self.action_export.setEnabled(state == STATE_FINISHED)
+        self._update_status()
+
+    def start_simulation(self) -> None:
+        if self.controller.state != STATE_PREPARED:
+            return
+        try:
+            self.controller.start()
+        except (RuntimeError, ValueError) as exc:
+            self.append_message(str(exc), level="error")
+
+    def pause_simulation(self) -> None:
+        if self.controller.state != STATE_RUNNING:
+            return
+        try:
+            self.controller.pause()
+        except (RuntimeError, ValueError) as exc:
+            self.append_message(str(exc), level="error")
+
+    def resume_simulation(self) -> None:
+        if self.controller.state != STATE_PAUSED:
+            return
+        try:
+            self.controller.resume()
+        except (RuntimeError, ValueError) as exc:
+            self.append_message(str(exc), level="error")
+
+    def step_simulation(self) -> int:
+        if self.controller.state not in (STATE_PREPARED, STATE_PAUSED):
+            return 0
+        try:
+            return self.controller.step_once()
+        except (RuntimeError, ValueError) as exc:
+            self.append_message(str(exc), level="error")
+            return 0
+
+    def reset_simulation(self) -> None:
+        self._stop_timers()
+        if self.controller.session is None:
+            self.append_message(
+                "No hay ninguna sesión preparada para reiniciar.",
+                level="warning",
+            )
+            return
+        try:
+            self.controller.reset()
+        except Exception:  # noqa: BLE001 - el evento simulation_error ya informa
+            if self.controller.state != "error":
+                self.append_message(
+                    "No se pudo reiniciar la simulación.", level="error"
+                )
+
+    def discard_session(self) -> None:
+        self._stop_timers()
+        self.controller.discard_session()
+
+    def _on_speed_changed(self, speed: float) -> None:
+        try:
+            self.controller.set_speed(speed)
+        except ValueError as exc:
+            self.append_message(str(exc), level="error")
+
+    def export_results_to(
+        self,
+        output_dir: str | Path,
+        *,
+        overwrite: bool = False,
+    ) -> dict[str, Path] | None:
+        try:
+            return self.controller.export_results(output_dir, overwrite=overwrite)
+        except Exception as exc:  # noqa: BLE001 - se informa en la GUI
+            self.append_message(
+                f"No se pudieron exportar los resultados: {exc}", level="error"
+            )
+            self.statusBar().showMessage("Error al exportar resultados")
+            return None
+
+    def export_results_dialog(self) -> None:
+        if self.controller.state != STATE_FINISHED:
+            self.append_message(
+                "Solo se pueden exportar resultados de una simulación finalizada.",
+                level="warning",
+            )
+            return
+        start = str(Path.cwd() / "results" / "experiments" / "real")
+        directory = QFileDialog.getExistingDirectory(
+            self,
+            "Exportar resultados de la simulación interactiva",
+            start,
+        )
+        if directory:
+            self.export_results_to(directory)
+
     # ------------------------------------------------------- visualizacion
     def _initialize_visualization(self) -> None:
+        self._visualization_error_reported = False
         if self.visualization_panel is None:
             return
         temperature = self.controller.get_initial_temperature()
@@ -389,16 +606,31 @@ class MainWindow(QMainWindow):
             self.dependencies_label.setStyleSheet("")
 
     def _update_status(self) -> None:
+        state_label = self.controller.state_label
         info = self.controller.session_info()
         if not info.get("prepared", False):
-            self.status_label.setText("Sesión: no preparada")
+            self.status_label.setText(f"Estado: {state_label}")
             return
+        snapshot = self.controller.metrics_snapshot()
         shape = "×".join(str(n) for n in (info.get("grid_shape") or ()))
         obstacles = info.get("obstacle_cells", 0)
         fraction = float(info.get("obstacle_fraction", 0.0)) * 100.0
+        time_value = snapshot.get("time")
+        progress = snapshot.get("progress")
+        iteration = snapshot.get("iteration")
+        max_iterations = snapshot.get("max_iterations")
+        time_text = f"{float(time_value):.4g} s" if time_value is not None else "—"
+        progress_text = (
+            f"{float(progress) * 100.0:.1f} %" if progress is not None else "—"
+        )
+        iteration_text = (
+            f"{int(iteration)}/{int(max_iterations)}"
+            if iteration is not None and max_iterations is not None
+            else "—"
+        )
         self.status_label.setText(
-            f"Sesión preparada · t={info['time']:.4g} s · "
-            f"iter={info['iteration']} · campo {shape} · "
+            f"Estado: {state_label} · t={time_text} · iter={iteration_text} · "
+            f"progreso={progress_text} · campo {shape} · "
             f"obstáculos: {obstacles} ({fraction:.1f} %)"
         )
 
@@ -478,10 +710,120 @@ class MainWindow(QMainWindow):
         )
 
     def _on_controller_event(self, event: str, payload: dict[str, Any]) -> None:
+        if event == "state_changed":
+            self._apply_controller_state()
+            return
+        if event == "simulation_started":
+            self._start_timers()
+            speed = float(payload.get("speed", self.controller.speed))
+            self.append_message(
+                f"Simulación iniciada a velocidad {speed:g}×."
+            )
+            self.statusBar().showMessage("Simulación en ejecución")
+            return
+        if event == "simulation_paused":
+            self._stop_timers()
+            self._render_simulation(force=True)
+            self.append_message("Simulación pausada.")
+            self.statusBar().showMessage("Simulación pausada")
+            return
+        if event == "simulation_resumed":
+            self._start_timers()
+            speed = float(payload.get("speed", self.controller.speed))
+            self.append_message(
+                f"Simulación reanudada a velocidad {speed:g}×."
+            )
+            self.statusBar().showMessage("Simulación en ejecución")
+            return
+        if event == "simulation_advanced":
+            # La frecuencia de render es independiente de la de calculo.
+            self._render_pending = True
+            return
+        if event == "simulation_step":
+            self._render_simulation(force=True)
+            self.append_message(
+                f"Paso manual: iteración {payload.get('iteration')}, "
+                f"t={float(payload.get('time', 0.0)):.4g} s."
+            )
+            return
+        if event == "simulation_finished":
+            self._stop_timers()
+            self._render_simulation(force=True)
+            reason = payload.get("finish_reason") or self.controller.session.finish_reason
+            reason_text = {
+                "max_time": "tiempo máximo alcanzado",
+                "homogenization": "homogenización alcanzada",
+                "thermal_range": "rango térmico alcanzado",
+            }.get(str(reason), str(reason))
+            self.append_message(
+                f"Simulación finalizada ({reason_text}) en "
+                f"t={float(payload.get('time', 0.0)):.4g} s, "
+                f"iteración {payload.get('iteration')}.",
+                level="success",
+            )
+            self.statusBar().showMessage("Simulación finalizada")
+            return
+        if event == "simulation_error":
+            self._stop_timers()
+            self.append_message(
+                str(payload.get("error", "Error durante la simulación.")),
+                level="error",
+            )
+            self.statusBar().showMessage("Error durante la simulación")
+            return
+        if event == "session_reset":
+            self._stop_timers()
+            if (
+                self.visualization_panel is not None
+                and self.visualization_panel.viewer.is_initialized
+            ):
+                temperature = self.controller.get_current_temperature()
+                if temperature is not None:
+                    try:
+                        self.visualization_panel.update_temperature(temperature)
+                    except Exception as exc:  # noqa: BLE001
+                        self.append_message(
+                            f"No se pudo actualizar la visualización 3D: {exc}",
+                            level="error",
+                        )
+                self.visualization_panel.set_outdated(False)
+            self._refresh_metrics(force=True)
+            self._update_status()
+            self.append_message(
+                "Simulación reiniciada: condiciones iniciales recuperadas.",
+                level="success",
+            )
+            self.statusBar().showMessage("Simulación reiniciada")
+            return
+        if event == "session_discarded":
+            self._stop_timers()
+            self._visualization_error_reported = False
+            if self.visualization_panel is not None:
+                self.visualization_panel.clear()
+            self.metrics_panel.clear()
+            self._update_status()
+            self.append_message("Sesión descartada.", level="warning")
+            self.statusBar().showMessage("Sesión descartada")
+            return
+        if event == "speed_changed":
+            speed = float(payload.get("speed", self.controller.speed))
+            self.append_message(f"Velocidad de reproducción: {speed:g}×.")
+            self.statusBar().showMessage(f"Velocidad: {speed:g}×")
+            return
+        if event == "export_completed":
+            output_dir = payload.get("output_dir", "")
+            origin = payload.get("origin", "")
+            self.append_message(
+                f"Resultados exportados en {output_dir} (origen: {origin}).",
+                level="success",
+            )
+            self.statusBar().showMessage("Resultados exportados")
+            return
         if event == "config_changed":
             self._refresh_from_config()
             self._mark_visualization_outdated()
             if payload.get("invalidated_session"):
+                self.metrics_panel.clear()
                 self.append_message(
                     "Sesión invalidada: la configuración cambió. "
                     "Vuelva a preparar la simulación.",
@@ -491,6 +833,7 @@ class MainWindow(QMainWindow):
         if event == "config_loaded":
             self._refresh_from_config()
             self._mark_visualization_outdated()
+            self.metrics_panel.clear()
             self.validation_label.setText("Validación: sin validar")
             self.append_message(
                 f"Configuración cargada desde {payload.get('path', '')}."
@@ -511,6 +854,7 @@ class MainWindow(QMainWindow):
         if event == "config_reset":
             self._refresh_from_config()
             self._mark_visualization_outdated()
+            self.metrics_panel.clear()
             self.validation_label.setText("Validación: sin validar")
             self.append_message(
                 "Configuración restablecida a los valores predeterminados "
@@ -526,6 +870,7 @@ class MainWindow(QMainWindow):
             self._on_validated(payload.get("result", {}))
             return
         if event == "session_not_prepared":
+            self.metrics_panel.clear()
             self.append_message(
                 str(payload.get("error", "No se preparó la sesión.")),
                 level="error",
@@ -533,6 +878,7 @@ class MainWindow(QMainWindow):
             self._update_status()
             return
         if event == "session_error":
+            self.metrics_panel.clear()
             self.append_message(
                 str(payload.get("error", "Error al inicializar la sesión.")),
                 level="error",
@@ -541,20 +887,25 @@ class MainWindow(QMainWindow):
             return
         if event == "session_prepared":
             info = payload.get("session_info", {})
+            self._stop_timers()
             self._update_status()
             self.append_message(
                 self._format_session_info(info), level="success"
             )
             self.statusBar().showMessage("Sesión preparada (t = 0)")
+            self.metrics_panel.clear()
             self._initialize_visualization()
+            self._refresh_metrics(force=True)
             return
         if event == "session_invalidated":
+            self.metrics_panel.clear()
             self._update_status()
             self._mark_visualization_outdated()
             self.append_message("Sesión invalidada.", level="warning")
 
     # --------------------------------------------------------------- cierre
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - API Qt
+        self._stop_timers()
         self.controller.remove_listener(self._listener)
         if self.visualization_panel is not None:
             try:
