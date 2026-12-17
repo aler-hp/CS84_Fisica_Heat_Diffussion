@@ -393,16 +393,11 @@ def test_notebooks_are_valid_and_have_required_sections(root):
             assert notebook["cells"][code_index].get("execution_count") is None
 
 
-def test_pytest_marks_pending_functionality_as_xfail_or_skip(root):
-    """Las implementaciones pendientes siguen declaradas con xfail estricto."""
-    pending = [
-        ("tests/test_validation.py", "NotImplementedError"),
-    ]
-    for relative_path, token in pending:
-        text = (root / relative_path).read_text(encoding="utf-8")
-        assert "xfail(" in text
-        assert "strict=True" in text
-        assert token in text
+def test_validation_no_longer_marked_pending(root):
+    """Las pruebas de I2 deben ejecutarse sin marcas de plantilla pendiente."""
+    text = (root / "tests/test_validation.py").read_text(encoding="utf-8")
+    assert "I2 pendiente" not in text
+    assert "raises=NotImplementedError" not in text
 
 
 def test_pilot_real_export_is_compatible_with_i5_and_contract(root):

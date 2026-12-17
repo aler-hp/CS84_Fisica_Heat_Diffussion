@@ -1,12 +1,7 @@
 """Verificacion de parametros y comprobaciones fisicas/numericas.
 
 Autor de la implementacion definitiva: I2.
-Estado en el repositorio base:
-- ``validate_config``: implementacion provisional basica (estructura,
-  celdas cubicas y condicion de estabilidad). I2 debe ampliarla y validarla
-  con los datos de prueba disponibles.
-- ``check_energy_conservation``, ``check_temperature_bounds`` y
-  ``check_obstacle_insulation``: PLANTILLAS pendientes de I2.
+Implementación definitiva de las comprobaciones físicas y numéricas.
 """
 
 from __future__ import annotations
@@ -25,13 +20,13 @@ STOCHASTIC_DISTRIBUTIONS = ("random", "grouped")
 def _is_number(value: Any) -> bool:
     return (
         isinstance(value, (int, float, np.integer, np.floating))
-        and not isinstance(value, bool)
+        and not isinstance(value, (bool, np.bool_))
         and math.isfinite(float(value))
     )
 
 
 def _is_integer(value: Any) -> bool:
-    if isinstance(value, bool):
+    if isinstance(value, (bool, np.bool_)):
         return False
     if isinstance(value, (int, np.integer)):
         return True
@@ -78,7 +73,7 @@ def _vector3(
     return result
 
 
-def validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
+def _validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
     """Valida una configuracion individual y calcula parametros derivados.
 
     Parametros
@@ -94,7 +89,7 @@ def validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
         "r": float}}``. Los parametros derivados solo se incluyen si pueden
         calcularse. Nunca lanza excepciones por errores de contenido.
 
-    Reglas comprobadas en la implementacion provisional
+    Reglas comprobadas
     ----------------------------------------------------
     - Secciones y tipos basicos presentes.
     - ``domain_size / grid_shape`` positivo, igual en x, y, z (celdas cubicas).
@@ -108,9 +103,8 @@ def validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
     - Evaluacion: umbrales positivos, intervalos enteros positivos y ventana
       de ajuste valida (``null`` o ``[t0, t1]`` con ``0 <= t0 < t1 <= max_time``).
 
-    I2 debe ampliar estas comprobaciones (por ejemplo, validar propiedades
-    fisicas de la region caliente frente al paso espacial) y documentar
-    cualquier regla adicional en ``contracts/validation_spec.md``.
+    También se verifica la semilla no negativa, la existencia de celdas libres
+    y se advierte sobre el redondeo de la región caliente y la densidad.
     """
     errors: list[str] = []
     warnings: list[str] = []
@@ -212,7 +206,7 @@ def validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
         if r > 1.0 / 6.0 + 1e-12:
             errors.append(
                 f"Configuracion inestable: r={r:.6g} supera el limite 1/6 "
-                f"({1.0 / 6.0:.6g}). Reduzca dt o dx, o revise D."
+                f"({1.0 / 6.0:.6g}). Reduzca dt, aumente dx o revise D."
             )
         elif r > 0.99 / 6.0:
             warnings.append(
@@ -281,8 +275,8 @@ def validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
     else:
         errors.append("'obstacles.density' debe ser un numero finito.")
     seed = obstacles.get("seed")
-    if seed is not None and (isinstance(seed, bool) or not _is_integer(seed)):
-        errors.append("'obstacles.seed' debe ser un entero o null.")
+    if seed is not None and (isinstance(seed, (bool, np.bool_)) or not isinstance(seed, (int, np.integer)) or seed < 0):
+        errors.append("'obstacles.seed' debe ser un entero no negativo o null.")
     if distribution in STOCHASTIC_DISTRIBUTIONS and seed is None:
         errors.append(
             f"La distribucion '{distribution}' requiere una semilla entera "
@@ -300,6 +294,23 @@ def validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
         )
     if not isinstance(obstacles.get("protect_hot_region"), bool):
         errors.append("'obstacles.protect_hot_region' debe ser booleano.")
+
+    if grid_shape is not None and region_size is not None and dx is not None and dx > 0:
+        counts = [max(1, round(size / dx)) for size in region_size]
+        if any(not math.isclose(size / dx, count, rel_tol=1e-9, abs_tol=1e-9)
+               for size, count in zip(region_size, counts)):
+            warnings.append("La región caliente se ajusta al número entero de celdas más cercano.")
+        if density is not None and 0 <= density <= 1 and distribution in ("random", "ordered", "grouped"):
+            total = math.prod(int(n) for n in grid_shape)
+            protected = math.prod(counts) if obstacles.get("protect_hot_region") is True else 0
+            requested = round(density * total)
+            if requested > total - protected:
+                warnings.append("La densidad solicitada se reduce para respetar la región caliente protegida.")
+            if min(requested, total - protected) >= total:
+                errors.append("La configuración no deja celdas libres para simular.")
+
+    if dt is not None and max_time is not None and dt > max_time:
+        warnings.append("max_time es menor que dt; no cabe un paso completo.")
 
     # ---------------------------------------------------------------- evaluacion
     evaluation = _section(config, "evaluation", errors)
@@ -347,6 +358,15 @@ def validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
+    """Valida contenido JSON; nunca propaga errores de contenido inválido."""
+    try:
+        return _validate_config(config)
+    except (ArithmeticError, ValueError, TypeError) as exc:
+        return {"valid": False, "errors": [f"Configuración inválida: {exc}"],
+                "warnings": [], "derived_parameters": {}}
+
+
 def check_energy_conservation(
     initial_temperature: np.ndarray,
     final_temperature: np.ndarray,
@@ -377,13 +397,18 @@ def check_energy_conservation(
 
     Raises
     ------
-    NotImplementedError
-        Pendiente de implementacion por I2.
+    ValueError
+        Campos, máscara o tolerancias incompatibles.
     """
-    # TODO(I2): sumar sobre celdas libres, comparar con tolerancias y documentar.
-    raise NotImplementedError(
-        "check_energy_conservation aun no esta implementado: responsabilidad de I2."
-    )
+    a, b, free = _paired_fields(initial_temperature, final_temperature, mask)
+    _tolerance(rtol, atol)
+    initial_sum, final_sum = float(a[free].sum()), float(b[free].sum())
+    error = abs(final_sum - initial_sum)
+    tolerance = atol + rtol * abs(initial_sum)
+    passed = bool(np.isfinite(error) and error <= tolerance)
+    return dict(passed=passed, initial_sum=initial_sum, final_sum=final_sum,
+                absolute_error=error, relative_error=error / max(abs(initial_sum), np.finfo(float).eps),
+                tolerance=tolerance, message="Suma térmica conservada." if passed else "La suma térmica cambió fuera de tolerancia.")
 
 
 def check_temperature_bounds(
@@ -415,13 +440,18 @@ def check_temperature_bounds(
 
     Raises
     ------
-    NotImplementedError
-        Pendiente de implementacion por I2.
+    ValueError
+        Campos, máscara o tolerancias incompatibles.
     """
-    # TODO(I2): comprobar minimum >= initial_min - atol y maximum <= initial_max + atol.
-    raise NotImplementedError(
-        "check_temperature_bounds aun no esta implementado: responsabilidad de I2."
-    )
+    t, _, free = _paired_fields(temperature, temperature, mask)
+    _tolerance(atol)
+    if not np.isfinite(initial_min) or not np.isfinite(initial_max) or initial_min > initial_max:
+        raise ValueError("Límites iniciales inválidos.")
+    minimum, maximum = float(t[free].min()), float(t[free].max())
+    passed = bool(minimum >= initial_min - atol and maximum <= initial_max + atol)
+    return dict(passed=passed, minimum=minimum, maximum=maximum,
+                initial_min=float(initial_min), initial_max=float(initial_max),
+                message="Se cumple el principio del máximo." if passed else "Temperatura fuera del rango inicial.")
 
 
 def check_obstacle_insulation(
@@ -453,11 +483,37 @@ def check_obstacle_insulation(
 
     Raises
     ------
-    NotImplementedError
-        Pendiente de implementacion por I2.
+    ValueError
+        Campos, máscara o tolerancias incompatibles.
     """
-    # TODO(I2): verificar que las celdas bloqueadas no cambian y que el
-    # intercambio libre-bloqueado es nulo; documentar criterio en validation_spec.
-    raise NotImplementedError(
-        "check_obstacle_insulation aun no esta implementado: responsabilidad de I2."
-    )
+    a, b, free = _paired_fields(initial_temperature, final_temperature, mask)
+    _tolerance(atol)
+    blocked = ~free
+    count = int(blocked.sum())
+    change = float(np.max(np.abs(b[blocked] - a[blocked]))) if count else 0.0
+    # Con dos campos no se puede inferir flujo local arbitrario. Una barrera
+    # se verifica adicionalmente mediante el ensayo dinámico de scenarios.py.
+    passed = bool(np.isfinite(change) and change <= atol)
+    return dict(passed=passed, blocked_cells=count, max_blocked_change=change,
+                message="Celdas bloqueadas invariantes." if passed else "Cambió la temperatura de un obstáculo.")
+
+
+def _tolerance(*values):
+    if any(not np.isfinite(v) or v < 0 for v in values):
+        raise ValueError("Las tolerancias deben ser finitas y no negativas.")
+
+
+def _paired_fields(initial, final, mask):
+    a, b = np.asarray(initial, dtype=float), np.asarray(final, dtype=float)
+    if a.ndim != 3 or a.shape != b.shape or a.size == 0:
+        raise ValueError("Se requieren campos tridimensionales no vacíos de igual forma.")
+    if mask is None:
+        free = np.ones(a.shape, dtype=bool)
+    else:
+        mask = np.asarray(mask)
+        if mask.dtype != np.bool_ or mask.shape != a.shape:
+            raise ValueError("Máscara booleana de forma espacial incompatible.")
+        free = ~mask
+    if not free.any() or not np.isfinite(a[free]).all() or not np.isfinite(b[free]).all():
+        raise ValueError("Se requieren celdas libres con temperaturas finitas.")
+    return a, b, free

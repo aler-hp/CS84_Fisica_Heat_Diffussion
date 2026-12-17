@@ -17,7 +17,7 @@ solución completa de las tareas de los cinco integrantes.
 | Componente | Estado en el repositorio base |
 |---|---|
 | `src/simulation` (I1) | Núcleo vectorizado de la segunda entrega reutilizado para el caso sin obstáculos (`HeatSimulator`, `central_hot_region`, getters, `reset`). **Pendiente I1:** actualización con celdas bloqueadas, generación de obstáculos (`random`, `ordered`, `grouped`) y pruebas físicas ampliadas. |
-| `src/validation` (I2) | `validate_config` provisional (estructura, celdas cúbicas, estabilidad y reglas básicas). **Pendiente I2:** solución analítica, RMSE, conservación de energía, límites térmicos, aislamiento de obstáculos y convergencia. |
+| `src/validation` (I2) | Implementado: validación de configuración, referencia analítica, RMSE, conservación, límites, aislamiento y convergencia. Evidencia real en `results/validation/`. |
 | `src/metrics` (I3) | Plantillas con firmas y `NotImplementedError`. **Pendiente I3:** métricas espaciales/temporales, `MetricsTracker` y difusividad efectiva por ventana de ajuste. |
 | `src/experimentation` (I4) | `expand_experiment_plan` (45 configuraciones), orquestador `run_experiment`/`run_experiment_batch`, exportador CSV/JSON/NPZ y `app.py`/`gui.launch` con mensaje de plantilla pendiente. **Pendiente I4:** visualización, GUI definitiva y pruebas con componentes reales. |
 | `src/analysis` (I5) | `load_results` para resultados reales o sintéticos. **Pendiente I5:** estadísticas, tablas y gráficas comparativas. |
