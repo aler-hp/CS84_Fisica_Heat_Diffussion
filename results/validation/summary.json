@@ -1,0 +1,339 @@
+{
+  "origin": "real",
+  "simulator": "simulation.HeatSimulator",
+  "configuration": {
+    "stable": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "derived_parameters": {
+        "dx": 0.001,
+        "dy": 0.001,
+        "dz": 0.001,
+        "r": 0.11625
+      }
+    },
+    "unstable": {
+      "valid": false,
+      "errors": [
+        "Configuracion inestable: r=0.2325 supera el limite 1/6 (0.166667). Reduzca dt, aumente dx o revise D."
+      ],
+      "warnings": [],
+      "derived_parameters": {
+        "dx": 0.001,
+        "dy": 0.001,
+        "dz": 0.001,
+        "r": 0.2325
+      }
+    },
+    "convergence_25": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "derived_parameters": {
+        "dx": 0.001,
+        "dy": 0.001,
+        "dz": 0.001,
+        "r": 0.11625
+      }
+    },
+    "convergence_50": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "derived_parameters": {
+        "dx": 0.0005,
+        "dy": 0.0005,
+        "dz": 0.0005,
+        "r": 0.11625
+      }
+    },
+    "convergence_100": {
+      "valid": true,
+      "errors": [],
+      "warnings": [],
+      "derived_parameters": {
+        "dx": 0.00025,
+        "dy": 0.00025,
+        "dz": 0.00025,
+        "r": 0.11625
+      }
+    }
+  },
+  "unstable_rejected_by_simulator": true,
+  "parameters": {
+    "D_m2_s": 0.00011625,
+    "domain_m": [
+      0.025,
+      0.025,
+      0.025
+    ],
+    "physical_time_s": 0.05,
+    "obstacle_density_requested": 0.2,
+    "seed_random_grouped": 42,
+    "temperature_unit": "degC",
+    "energy_measure": "sum of free cell temperatures; proportional to thermal energy at fixed rho, cp and cell volume"
+  },
+  "physical_summary": [
+    {
+      "distribution": "none",
+      "blocked_cells": 0,
+      "max_energy_error": 5.820766091346741e-11,
+      "max_relative_error": 1.8189894035458566e-16,
+      "minimum": 20.0,
+      "maximum": 80.0,
+      "max_blocked_change": 0.0,
+      "passed": true
+    },
+    {
+      "distribution": "random",
+      "blocked_cells": 3125,
+      "max_energy_error": 2.9103830456733704e-11,
+      "max_relative_error": 1.1302458429799497e-16,
+      "minimum": 20.0,
+      "maximum": 80.0,
+      "max_blocked_change": 0.0,
+      "passed": true
+    },
+    {
+      "distribution": "ordered",
+      "blocked_cells": 3125,
+      "max_energy_error": 2.9103830456733704e-11,
+      "max_relative_error": 1.1302458429799497e-16,
+      "minimum": 20.0,
+      "maximum": 80.0,
+      "max_blocked_change": 0.0,
+      "passed": true
+    },
+    {
+      "distribution": "grouped",
+      "blocked_cells": 3125,
+      "max_energy_error": 2.9103830456733704e-11,
+      "max_relative_error": 1.1302458429799497e-16,
+      "minimum": 20.0,
+      "maximum": 80.0,
+      "max_blocked_change": 0.0,
+      "passed": true
+    }
+  ],
+  "isolation": [
+    {
+      "axis": "x",
+      "steps": 50,
+      "time_s": 0.05,
+      "max_free_change": 0.0,
+      "max_blocked_influence": 0.0,
+      "max_blocked_change": 0.0,
+      "control_without_barrier_change": 33.760056006697184,
+      "passed": true
+    },
+    {
+      "axis": "y",
+      "steps": 50,
+      "time_s": 0.05,
+      "max_free_change": 0.0,
+      "max_blocked_influence": 0.0,
+      "max_blocked_change": 0.0,
+      "control_without_barrier_change": 33.76005600669718,
+      "passed": true
+    },
+    {
+      "axis": "z",
+      "steps": 50,
+      "time_s": 0.05,
+      "max_free_change": 0.0,
+      "max_blocked_influence": 0.0,
+      "max_blocked_change": 0.0,
+      "control_without_barrier_change": 33.760056006697184,
+      "passed": true
+    }
+  ],
+  "convergence": {
+    "reference": "continuous_neumann_hot_box_fourier",
+    "times_s": [
+      0.005,
+      0.01
+    ],
+    "resolutions": [
+      {
+        "run_id": "convergence_25",
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dx": 0.001,
+        "dt": 0.001,
+        "r": 0.11625000000000002,
+        "time_s": 0.005,
+        "steps": 5,
+        "rmse": 0.10903315478982804
+      },
+      {
+        "run_id": "convergence_25",
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dx": 0.001,
+        "dt": 0.001,
+        "r": 0.11625000000000002,
+        "time_s": 0.01,
+        "steps": 10,
+        "rmse": 0.04599242974532059
+      },
+      {
+        "run_id": "convergence_50",
+        "grid_shape": [
+          50,
+          50,
+          50
+        ],
+        "dx": 0.0005,
+        "dt": 0.00025,
+        "r": 0.11625000000000002,
+        "time_s": 0.005,
+        "steps": 20,
+        "rmse": 0.022195540259826393
+      },
+      {
+        "run_id": "convergence_50",
+        "grid_shape": [
+          50,
+          50,
+          50
+        ],
+        "dx": 0.0005,
+        "dt": 0.00025,
+        "r": 0.11625000000000002,
+        "time_s": 0.01,
+        "steps": 40,
+        "rmse": 0.010868806903492078
+      },
+      {
+        "run_id": "convergence_100",
+        "grid_shape": [
+          100,
+          100,
+          100
+        ],
+        "dx": 0.00025,
+        "dt": 6.25e-05,
+        "r": 0.11625000000000002,
+        "time_s": 0.005,
+        "steps": 80,
+        "rmse": 0.005377979675036806
+      },
+      {
+        "run_id": "convergence_100",
+        "grid_shape": [
+          100,
+          100,
+          100
+        ],
+        "dx": 0.00025,
+        "dt": 6.25e-05,
+        "r": 0.11625000000000002,
+        "time_s": 0.01,
+        "steps": 160,
+        "rmse": 0.0026899116355939318
+      }
+    ],
+    "orders": [
+      {
+        "time_s": 0.005,
+        "orders": [
+          2.29642516554087,
+          2.0451336176462966
+        ]
+      },
+      {
+        "time_s": 0.01,
+        "orders": [
+          2.08120283545826,
+          2.014562895055026
+        ]
+      }
+    ],
+    "observed_orders": [
+      2.08120283545826,
+      2.014562895055026
+    ]
+  },
+  "smooth_convergence": {
+    "resolutions": [
+      {
+        "grid_shape": [
+          25,
+          25,
+          25
+        ],
+        "dx": 0.001,
+        "dt": 0.001,
+        "time_s": 0.01,
+        "rmse": 0.000796729749557808
+      },
+      {
+        "grid_shape": [
+          50,
+          50,
+          50
+        ],
+        "dx": 0.0005,
+        "dt": 0.00025,
+        "time_s": 0.01,
+        "rmse": 0.0001988185106828176
+      },
+      {
+        "grid_shape": [
+          100,
+          100,
+          100
+        ],
+        "dx": 0.00025,
+        "dt": 6.25e-05,
+        "time_s": 0.01,
+        "rmse": 4.968194295381561e-05
+      }
+    ],
+    "observed_orders": [
+      2.002638362565614,
+      2.000658582521202
+    ]
+  },
+  "temporal_convergence": {
+    "resolutions": [
+      {
+        "dx": 0.001,
+        "dt": 0.001,
+        "time_s": 0.01,
+        "rmse": 0.0015238699928843992
+      },
+      {
+        "dx": 0.001,
+        "dt": 0.0005,
+        "time_s": 0.01,
+        "rmse": 0.0007605635016162187
+      },
+      {
+        "dx": 0.001,
+        "dt": 0.00025,
+        "time_s": 0.01,
+        "rmse": 0.00037993992234493094
+      },
+      {
+        "dx": 0.001,
+        "dt": 0.000125,
+        "time_s": 0.01,
+        "rmse": 0.00018988463421487528
+      }
+    ],
+    "observed_orders": [
+      1.0025992134925301,
+      1.0012973959551876,
+      1.0006481468547959
+    ]
+  },
+  "passed": true
+}

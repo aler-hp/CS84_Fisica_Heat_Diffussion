@@ -126,8 +126,7 @@ def generate_obstacles(
 
 Retorna `{"valid": bool, "errors": list[str], "warnings": list[str],
 "derived_parameters": {"dx": float, "dy": float, "dz": float, "r": float}}`.
-Nunca lanza excepciones por contenido inválido. Estado base: implementación
-provisional básica; I2 la amplía según `contracts/validation_spec.md`.
+Nunca lanza excepciones por contenido inválido. Implementado según `contracts/validation_spec.md`.
 
 ### `analytical_solution` (`analytical.py`)
 
@@ -144,32 +143,31 @@ def analytical_solution(
 ```
 
 Retorna `(len(times), nx, ny, nz)` `float64` con la expansión de modos coseno
-(ver `validation_spec.md`). Estado base: plantilla pendiente.
+(ver `validation_spec.md`). Implementado.
 
 ### `calculate_rmse(numerical, analytical, mask=None) -> float`
 
-RMSE sobre celdas libres (`mask == False`) si se proporciona máscara. Estado
-base: plantilla pendiente.
+RMSE sobre celdas libres (`mask == False`) si se proporciona máscara. Implementado.
 
 ### `check_energy_conservation(initial_temperature, final_temperature, mask=None, rtol=1e-10, atol=1e-8) -> dict`
 
 Retorna `{"passed", "initial_sum", "final_sum", "absolute_error",
-"relative_error", "tolerance", "message"}`. Pendiente I2.
+"relative_error", "tolerance", "message"}`. Implementado.
 
 ### `check_temperature_bounds(temperature, initial_min, initial_max, mask=None, atol=1e-9) -> dict`
 
 Retorna `{"passed", "minimum", "maximum", "initial_min", "initial_max",
-"message"}`. Pendiente I2.
+"message"}`. Implementado.
 
 ### `check_obstacle_insulation(initial_temperature, final_temperature, mask, atol=1e-12) -> dict`
 
 Retorna `{"passed", "blocked_cells", "max_blocked_change", "message"}` como
-mínimo. Pendiente I2.
+mínimo. Implementado.
 
 ### `run_convergence_study(configs, simulator_factory=None, times=None) -> dict`
 
 Estudio de refinamiento usando el simulador de I1 (o `simulator_factory`
-compatible). Pendiente I2.
+compatible). Implementado.
 
 ## 4. I3 — Métricas (`metrics`)
 

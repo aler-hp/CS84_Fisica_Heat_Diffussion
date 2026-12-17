@@ -121,12 +121,11 @@ def test_convergence_configs_keep_domain_and_stability(configs_dir, load_json):
 
 
 # ---------------------------------------------------------------------------
-# Plantillas pendientes de I2: xfail estricto (cuando I2 implemente, revisar)
+# Pruebas activas de I2
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I2 pendiente: analytical_solution")
-def test_analytical_solution_pending_i2():
+def test_analytical_solution():
     result = analytical_solution(
         (8, 8, 8),
         (0.008, 0.008, 0.008),
@@ -139,29 +138,25 @@ def test_analytical_solution_pending_i2():
     assert result.shape == (2, 8, 8, 8)
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I2 pendiente: calculate_rmse")
-def test_calculate_rmse_pending_i2(sample_fields):
+def test_calculate_rmse(sample_fields):
     value = calculate_rmse(sample_fields["uniform_field"], sample_fields["uniform_field"])
     assert value == pytest.approx(0.0)
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I2 pendiente: check_energy_conservation")
-def test_check_energy_conservation_pending_i2(sample_fields):
+def test_check_energy_conservation(sample_fields):
     result = check_energy_conservation(
         sample_fields["hot_region_field"], sample_fields["hot_region_field"]
     )
     assert result["passed"] is True
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I2 pendiente: check_temperature_bounds")
-def test_check_temperature_bounds_pending_i2(sample_fields):
+def test_check_temperature_bounds(sample_fields):
     field = sample_fields["hot_region_field"]
     result = check_temperature_bounds(field, 20.0, 80.0)
     assert result["passed"] is True
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I2 pendiente: check_obstacle_insulation")
-def test_check_obstacle_insulation_pending_i2(sample_fields):
+def test_check_obstacle_insulation(sample_fields):
     result = check_obstacle_insulation(
         sample_fields["barrier_field"],
         sample_fields["barrier_field"],
@@ -170,8 +165,79 @@ def test_check_obstacle_insulation_pending_i2(sample_fields):
     assert result["passed"] is True
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="I2 pendiente: run_convergence_study")
-def test_run_convergence_study_pending_i2(configs_dir, load_json):
+def test_run_convergence_study(configs_dir, load_json):
     bundle = load_json(configs_dir / "validation.json")
     result = run_convergence_study(bundle["configs"]["convergence"])
     assert isinstance(result, dict)
+    assert all(1.7 < p < 2.3 for p in result["observed_orders"])
+    assert result["resolutions"][0]["rmse"] > result["resolutions"][-1]["rmse"]
+
+
+def test_analytical_decay_and_constant_mode():
+    shape=(9,8,7); lengths=(.009,.008,.007); D=.00011625; time=.01
+    field=analytical_solution(shape,lengths,D,[0,time],[(1,2,0),(0,0,0)],[10,3],20)
+    assert field.dtype==np.float64
+    np.testing.assert_allclose(field[1]-23,(field[0]-23)*np.exp(-D*np.pi**2*time*((1/.009)**2+(2/.008)**2)),atol=1e-12)
+    assert field[0].mean()==pytest.approx(23)
+    for modes,times in [([(-1,0,0)],[0]), ([(.5,0,0)],[0]), ([(1,0,0)],[-1])]:
+        with pytest.raises(ValueError): analytical_solution(shape,lengths,D,times,modes,[10])
+
+
+def test_rmse_temporal_mask_and_negative_cases():
+    a=np.zeros((2,2,2,2)); b=a.copy(); mask=np.zeros((2,2,2),bool); mask[0]=True
+    b[:,0]=999; b[:,1]=3
+    assert calculate_rmse(a,b,mask)==pytest.approx(3)
+    with pytest.raises(ValueError): calculate_rmse(a,b,np.ones((2,2,2),bool))
+    with pytest.raises(ValueError): calculate_rmse(a,b[0])
+
+
+def test_checks_detect_deliberate_failures():
+    a=np.full((3,3,3),20.); b=a.copy(); b[0,0,0]=21
+    mask=np.zeros(a.shape,bool); mask[1]=True
+    assert not check_energy_conservation(a,b,mask)['passed']
+    assert not check_temperature_bounds(b,20,20,mask)['passed']
+    b=a.copy(); b[mask]=99
+    assert not check_obstacle_insulation(a,b,mask)['passed']
+    assert check_energy_conservation(a,b,mask)['passed']
+    assert check_temperature_bounds(b,20,20,mask)['passed']
+
+
+def test_real_simulator_physical_scenarios(configs_dir,load_json):
+    from validation.scenarios import physical_study,isolation_study
+    cfg=load_json(configs_dir/'validation.json')['configs']['stable']
+    rows=physical_study(cfg)
+    assert len(rows)==204 and all(r['passed'] for r in rows)
+    assert all(r['blocked_cells']==3125 for r in rows if r['distribution']!='none')
+    assert all(r['passed'] for r in isolation_study())
+
+
+def test_stability_at_limit_and_actual_rejection(configs_dir,load_json):
+    from simulation import HeatSimulator
+    bundle=load_json(configs_dir/'validation.json')['configs']
+    with pytest.raises(ValueError): HeatSimulator.from_config(bundle['unstable'])
+    cfg=copy.deepcopy(bundle['stable']); cfg['simulation']['dt']=.001**2/(6*cfg['physics']['diffusivity'])
+    result=validate_config(cfg); assert result['valid'] and result['warnings']
+    sim=HeatSimulator.from_config(cfg); sim.step(5)
+    assert sim.get_temperature().min()>=20-1e-9
+
+
+def test_protection_and_invalid_seed(configs_dir,load_json):
+    cfg=load_json(configs_dir/'validation.json')['configs']['stable']
+    cfg['obstacles'].update(distribution='random',density=1.,seed=1)
+    result=validate_config(cfg); assert result['valid'] and result['warnings']
+    cfg['obstacles']['protect_hot_region']=False
+    assert not validate_config(cfg)['valid']
+    cfg['obstacles'].update(density=.2,seed=-1)
+    assert not validate_config(cfg)['valid']
+
+
+def test_convergence_decreases_with_expected_order(configs_dir,load_json):
+    from validation.convergence import smooth_mode_study
+    from validation.scenarios import temporal_study
+    bundle=load_json(configs_dir/'validation.json')['configs']
+    # La prueba de caja anterior cubre las tres mallas; aquí modo suave y dt.
+    configs=bundle['convergence'][:2]
+    smooth=smooth_mode_study(configs)
+    assert 1.8<smooth['observed_orders'][0]<2.2
+    temporal=temporal_study(bundle['stable'])
+    assert all(.95<p<1.1 for p in temporal['observed_orders'])

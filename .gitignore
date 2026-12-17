@@ -29,6 +29,10 @@ htmlcov/
 # Los fixtures sinteticos de fixtures/ SI se versionan.
 results/validation/*
 !results/validation/.gitkeep
+!results/validation/*.csv
+!results/validation/*.json
+!results/validation/*.png
+!results/validation/Informe_I2.md
 results/experiments/*
 !results/experiments/.gitkeep
 !results/experiments/synthetic/

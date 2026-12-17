@@ -1,0 +1,4 @@
+axis,steps,time_s,max_free_change,max_blocked_influence,max_blocked_change,control_without_barrier_change,passed
+x,50,0.05,0.0,0.0,0.0,33.760056006697184,True
+y,50,0.05,0.0,0.0,0.0,33.76005600669718,True
+z,50,0.05,0.0,0.0,0.0,33.760056006697184,True
