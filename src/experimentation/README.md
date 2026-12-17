@@ -5,12 +5,14 @@
 Configurar y ejecutar simulaciones individuales de difusión térmica usando los
 componentes de I1 (`simulation`), I2 (`validation`) e I3 (`metrics`), exportar
 resultados según `contracts/output_spec.md` y, en etapas posteriores,
-implementar la visualización y la GUI definitiva. Esta entrega corresponde a
-**I4 V0.1 + V0.2 + V0.3 + V0.4**: gestión de configuraciones, dependencias
-explícitas, ejecución individual incremental, expansión dinámica del plan,
-ejecución secuencial por lotes con progreso, exportación reproducible,
-preflight científico y CLI de terminal; no incluye paralelismo, GUI, análisis
-estadístico nuevo ni ejecuta automáticamente las 45 simulaciones oficiales.
+implementar la visualización. Esta entrega corresponde a
+**I4 V0.1 + V0.2 + V0.3 + V0.4 + V0.5**: gestión de configuraciones,
+dependencias explícitas, ejecución individual incremental, expansión dinámica
+del plan, ejecución secuencial por lotes con progreso, exportación
+reproducible, preflight científico, CLI de terminal y primera versión de la
+GUI PySide6 (configuración e inicialización; el paquete `src/gui/` tiene su
+propio README). No incluye paralelismo, renderizado 3D, análisis estadístico
+nuevo ni ejecuta automáticamente las 45 simulaciones oficiales.
 
 ## Estado de los módulos de los que depende I4
 
@@ -117,6 +119,34 @@ GUI. **La GUI no es necesaria para ejecutar simulaciones individuales.**
    oficiales ante cualquier incumplimiento crítico o dependencia provisional; con
    I2 completo y verificado el estado actual es `READY`.
 
+## Alcance obligatorio de I4 V0.5 (GUI inicial)
+
+La interfaz gráfica V0.5 vive en `src/gui/` y usa **PySide6 como dependencia
+opcional** (`pip install -e ".[gui]"`); la ejecución por terminal no importa
+bibliotecas gráficas. `app.py`, `experimentation.gui.launch()` y
+`gui.launch()` abren la ventana si PySide6 está disponible o muestran un
+mensaje de instalación en caso contrario.
+
+1. Ventana principal con panel izquierdo de configuración, panel central
+   reservado para PyVista/PyVistaQt y panel inferior de estado/validaciones/
+   mensajes, con `QSplitter` redimensionables y menú de cargar, guardar y
+   restablecer.
+2. Controles de distribución (`none`/`random`/`ordered`/`grouped`), densidad
+   sincronizada slider+entrada numérica, semilla y tiempo máximo; controles
+   deshabilitados/normalizados según la distribución.
+3. Opciones avanzadas colapsables cerradas por defecto con `Nx`, `Ny`, `Nz`
+   independientes que conservan `dx`, recalculan `domain_size` y muestran
+   celdas totales y dimensiones físicas de solo lectura.
+4. Resumen físico compacto de solo lectura (material, difusividad, `dt`,
+   temperaturas y región caliente). Los parámetros internos no tienen controles
+   editables y se preservan al cargar/modificar/guardar.
+5. Validación interactiva mediante I2 (`validate_configuration`), distinta del
+   preflight estricto oficial; preparación de `SimulationSession` sin avanzar
+   tiempo, invalidación automática al modificar parámetros y consulta del campo
+   inicial y máscara de obstáculos. Identificación visible de dependencias
+   provisionales inyectadas explícitamente.
+6. Sin renderizado 3D, animación, reproducción ni ejecución gráfica de lotes.
+
 ## Arquitectura
 
 ```text
@@ -128,8 +158,12 @@ src/experimentation/
 ├── exporter.py        # exportación CSV/JSON/NPZ y ProgressiveExporter
 ├── preflight.py       # verificación de preparación experimental
 ├── __main__.py        # CLI python -m experimentation
-├── visualization.py   # corte 2D y animacion del campo termico
-└── gui.py             # plantilla pendiente
+- **Visualizaci?n/GUI:** `visualization.py` implementa el corte 2D, el mapa
+  t?rmico y la animaci?n. La GUI V0.5 (`src/gui/`) permite configurar, validar
+  e inicializar sesiones (`SimulationSession` en `t = 0`), pero a?n no renderiza
+  el campo 3D ni incorpora PyVista/PyVistaQt, animaci?n o controles de
+  reproducci?n; el panel central est? reservado para esa integraci?n. PySide6
+  es opcional y las pruebas de widgets se omiten si no est? instalado.
 ```
 
 Pruebas específicas:
@@ -142,6 +176,7 @@ tests/
 ├── test_exporter.py
 ├── test_preflight.py
 ├── test_cli.py
+├── test_gui.py
 └── test_integration.py
 ```
 
@@ -655,7 +690,8 @@ tables = generate_comparison_tables(loaded["summary"])
 python -m pytest tests/test_preflight.py tests/test_cli.py -q
 python -m pytest -q
 python -m experimentation --plan configs/experiment_plan.json --check-only
-python app.py   # muestra el mensaje de plantilla GUI pendiente
+python -m pip install -e ".[gui]"   # PySide6 opcional para la GUI
+python app.py   # abre la GUI V0.5 de configuración e inicialización
 ```
 
 ## Limitaciones e incompatibilidades pendientes
@@ -667,9 +703,12 @@ python app.py   # muestra el mensaje de plantilla GUI pendiente
 - **Ventana de difusividad:** el plan mantiene
   `effective_diffusivity_fit_window = null`; no se estima `D_eff` (WARNING no
   bloqueante permitido por el contrato de I3).
-- **GUI:** `gui.py` sigue siendo una plantilla; `launch()` solo muestra el
-  mensaje de pendiente. La visualización estática y la animación ya están
-  implementadas en `visualization.py`.
+- **Visualizaci?n/GUI:** `visualization.py` implementa el corte 2D, el mapa
+  t?rmico y la animaci?n. La GUI V0.5 (`src/gui/`) permite configurar, validar
+  e inicializar sesiones (`SimulationSession` en `t = 0`), pero a?n no renderiza
+  el campo 3D ni incorpora PyVista/PyVistaQt, animaci?n o controles de
+  reproducci?n; el panel central est? reservado para esa integraci?n. PySide6
+  es opcional y las pruebas de widgets se omiten si no est? instalado.
 - **Exportación:** no hay exportación incremental a nivel de fila dentro de una
   simulación (solo por simulación finalizada con `ProgressiveExporter`); una
   exportación con `overwrite=True` reemplaza los archivos obligatorios pero no

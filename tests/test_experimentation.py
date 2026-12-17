@@ -22,7 +22,6 @@ from experimentation import (
     run_experiment,
     run_experiment_batch,
 )
-from experimentation.gui import PENDING_MESSAGE
 from mock_metrics import MockMetricsTracker
 from mock_simulator import MockHeatSimulator
 from mock_validation import mock_validate_config
@@ -397,22 +396,34 @@ def test_run_experiment_batch_accepts_expanded_list(configs_dir, load_json):
     assert all(r["summary"]["status"] == "completed" for r in results)
 
 
-def test_gui_launch_shows_pending_template_message(capsys):
-    launch()
-    captured = capsys.readouterr()
-    assert "pendiente" in captured.out.lower()
-    assert "plantilla" in captured.out.lower()
-    assert captured.out.strip() == PENDING_MESSAGE
-
-
-def test_app_entrypoint_shows_pending_message(root):
+def test_gui_launch_is_exported_without_importing_pyside6(root):
+    # La infraestructura de terminal no debe exigir PySide6 al importar.
     completed = subprocess.run(
-        [sys.executable, str(root / "app.py")],
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys; sys.path.insert(0, 'src'); "
+                "import experimentation; "
+                "assert callable(experimentation.launch); "
+                "assert 'PySide6' not in sys.modules"
+            ),
+        ],
         cwd=str(root),
         capture_output=True,
         text=True,
         check=False,
     )
     assert completed.returncode == 0, completed.stderr
-    assert "pendiente" in completed.stdout.lower()
-    assert "plantilla" in completed.stdout.lower()
+
+
+def test_app_entrypoint_exposes_launch(root):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("app_entry", root / "app.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert callable(module.launch)
+    import inspect
+
+    assert "argv" in inspect.signature(module.launch).parameters

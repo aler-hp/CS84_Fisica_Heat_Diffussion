@@ -1,0 +1,567 @@
+"""Controlador de la GUI interactiva de configuracion e inicializacion (I4 V0.5).
+
+Este modulo no importa PySide6: concentra la gestion de configuraciones, la
+validacion interactiva mediante I2, la preparacion/invalidacion de
+``SimulationSession`` y la consulta del estado inicial. La ventana y los
+widgets se comunican exclusivamente con esta clase.
+
+Nota sobre validacion
+---------------------
+La validacion de la GUI es *interactiva*: delega en
+``experimentation.validate_configuration`` (que a su vez usa
+``validation.validate_config`` de I2 o un validador inyectado). No ejecuta el
+preflight estricto de ``experimentation.preflight`` ni exige los requisitos de
+una ejecucion experimental oficial (plan de 45 ejecuciones, componentes reales,
+etc.). Los avisos de I2 se muestran como advertencias comprensibles y solo los
+errores impiden preparar la sesion.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from experimentation.configuration import (
+    get_default_config,
+    load_config,
+    save_config,
+    set_resolution,
+    update_config as _update_config,
+    validate_configuration,
+)
+from experimentation.dependencies import (
+    ExperimentDependencies,
+    describe_dependencies,
+    resolve_dependencies,
+)
+from experimentation.session import SimulationSession
+
+ALLOWED_DISTRIBUTIONS = ("none", "random", "ordered", "grouped")
+STOCHASTIC_DISTRIBUTIONS = ("random", "grouped")
+DEFAULT_DISTRIBUTION = "none"
+DEFAULT_SEED = 42
+DEFAULT_DENSITY = 0.10
+
+Listener = Callable[[str, dict[str, Any]], None]
+
+
+def _section(config: Mapping[str, Any], name: str) -> dict[str, Any]:
+    """Retorna una seccion como diccionario nuevo (vacia si no es un objeto)."""
+    value = config.get(name)
+    if isinstance(value, Mapping):
+        return copy.deepcopy(dict(value))
+    return {}
+
+
+def _numeric(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.number)):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _positive_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, np.integer)):
+        number = int(value)
+    elif isinstance(value, (float, np.floating)) and float(value).is_integer():
+        number = int(value)
+    else:
+        return None
+    return number if number > 0 else None
+
+
+class GuiController:
+    """Gestiona configuracion, validacion y sesion para la GUI.
+
+    Parameters
+    ----------
+    config:
+        Configuracion inicial. Si se omite se usa ``configs/baseline.json``.
+    dependencies, simulator_cls, tracker_cls, validate_fn:
+        Componentes opcionales inyectados de forma explicita (por ejemplo los
+        mocks de ``fixtures/`` en pruebas). Si se omiten se usan los
+        componentes reales de I1-I3 al preparar la sesion y el validador real
+        de I2 al validar. Las dependencias provisionales se identifican en
+        :meth:`dependency_summary`.
+    default_name:
+        Nombre de la configuracion predeterminada usada al restablecer.
+    """
+
+    def __init__(
+        self,
+        config: Mapping[str, Any] | None = None,
+        *,
+        dependencies: ExperimentDependencies | Mapping[str, Any] | None = None,
+        simulator_cls: Any = None,
+        tracker_cls: Any = None,
+        validate_fn: Any = None,
+        default_name: str = "baseline",
+    ) -> None:
+        self.default_name = str(default_name)
+        if config is not None and not isinstance(config, Mapping):
+            raise TypeError("config debe ser un diccionario de configuracion.")
+        self._config: dict[str, Any] = (
+            copy.deepcopy(dict(config))
+            if config is not None
+            else get_default_config(self.default_name)
+        )
+        self._current_path: Path | None = None
+        self._session: SimulationSession | None = None
+        self.validation_result: dict[str, Any] | None = None
+        self._revision = 0
+        self._listeners: list[Listener] = []
+
+        overrides = (simulator_cls, tracker_cls, validate_fn)
+        if dependencies is not None and any(value is not None for value in overrides):
+            raise ValueError(
+                "Proporcione 'dependencies' o simulator_cls/tracker_cls/"
+                "validate_fn, no ambos."
+            )
+        if dependencies is not None or any(value is not None for value in overrides):
+            self._resolved_dependencies: ExperimentDependencies | None = (
+                resolve_dependencies(
+                    dependencies,
+                    simulator_cls=simulator_cls,
+                    tracker_cls=tracker_cls,
+                    validate_fn=validate_fn,
+                )
+            )
+        else:
+            self._resolved_dependencies = None
+        self._validate_fn = (
+            self._resolved_dependencies.validate_fn
+            if self._resolved_dependencies is not None
+            else None
+        )
+
+    # ------------------------------------------------------------------ estado
+    @property
+    def config(self) -> dict[str, Any]:
+        """Copia independiente de la configuracion vigente."""
+        return copy.deepcopy(self._config)
+
+    @property
+    def current_path(self) -> Path | None:
+        """Ruta del ultimo archivo cargado o guardado, si existe."""
+        return self._current_path
+
+    @property
+    def session(self) -> SimulationSession | None:
+        """Sesion preparada actual o ``None`` si no hay una vigente."""
+        return self._session
+
+    @property
+    def revision(self) -> int:
+        """Numero de version de la configuracion, incrementado en cada cambio."""
+        return self._revision
+
+    @property
+    def is_prepared(self) -> bool:
+        return self._session is not None
+
+    def add_listener(self, listener: Listener) -> None:
+        """Registra un observador ``listener(event, payload)``."""
+        if listener not in self._listeners:
+            self._listeners.append(listener)
+
+    def remove_listener(self, listener: Listener) -> None:
+        """Elimina un observador registrado."""
+        if listener in self._listeners:
+            self._listeners.remove(listener)
+
+    def _notify(self, event: str, **payload: Any) -> None:
+        for listener in list(self._listeners):
+            listener(event, dict(payload))
+
+    def _replace_config(
+        self,
+        config: Mapping[str, Any],
+        *,
+        event: str,
+        path: Path | None = None,
+        **payload: Any,
+    ) -> dict[str, Any]:
+        had_session = self._session is not None
+        self._config = copy.deepcopy(dict(config))
+        self._session = None
+        self.validation_result = None
+        self._revision += 1
+        self._notify(
+            event,
+            invalidated_session=had_session,
+            revision=self._revision,
+            path=None if path is None else str(path),
+            **payload,
+        )
+        return self.config
+
+    def _apply_config(self, new_config: Mapping[str, Any]) -> dict[str, Any]:
+        """Aplica una configuracion nueva e invalida cualquier sesion previa."""
+        return self._replace_config(new_config, event="config_changed")
+
+    # ------------------------------------------------------------ archivo JSON
+    def load_config_file(self, path: str | Path) -> dict[str, Any]:
+        """Carga una configuracion JSON preservando todos sus parametros."""
+        config_path = Path(path)
+        loaded = load_config(config_path)
+        self._current_path = config_path
+        return self._replace_config(loaded, event="config_loaded", path=config_path)
+
+    def save_config_file(self, path: str | Path) -> Path:
+        """Guarda la configuracion vigente, incluidos los parametros internos."""
+        config_path = save_config(self._config, path)
+        self._current_path = config_path
+        self._notify("config_saved", path=str(config_path), revision=self._revision)
+        return config_path
+
+    def reset_defaults(self) -> dict[str, Any]:
+        """Restablece la configuracion predeterminada (``baseline``)."""
+        self._current_path = None
+        return self._replace_config(
+            get_default_config(self.default_name),
+            event="config_reset",
+        )
+
+    def apply_updates(self, updates: Mapping[str, Any]) -> dict[str, Any]:
+        """Aplica actualizaciones anidadas conservando el resto de claves."""
+        return self._apply_config(_update_config(self._config, updates))
+
+    # -------------------------------------------------------- controles GUI
+    def _obstacles_copy(self) -> dict[str, Any]:
+        obstacles = _section(self._config, "obstacles")
+        obstacles.setdefault("distribution", DEFAULT_DISTRIBUTION)
+        obstacles.setdefault("density", 0.0)
+        obstacles.setdefault("seed", None)
+        obstacles.setdefault("protect_hot_region", True)
+        return obstacles
+
+    @staticmethod
+    def _valid_density(value: Any) -> float | None:
+        number = _numeric(value)
+        if number is None or not 0.0 <= number <= 1.0:
+            return None
+        return number
+
+    def set_distribution(self, distribution: str) -> dict[str, Any]:
+        """Cambia la distribucion y normaliza densidad/semilla coherentes."""
+        if distribution not in ALLOWED_DISTRIBUTIONS:
+            raise ValueError(
+                f"Distribucion no valida: {distribution!r}. Use una de "
+                f"{list(ALLOWED_DISTRIBUTIONS)}."
+            )
+        config = copy.deepcopy(self._config)
+        obstacles = self._obstacles_copy()
+        previous = str(obstacles.get("distribution", DEFAULT_DISTRIBUTION))
+        density = self._valid_density(obstacles.get("density"))
+
+        if distribution == "none":
+            obstacles["density"] = 0.0
+            obstacles["seed"] = None
+        elif distribution == "ordered":
+            obstacles["seed"] = None
+            if previous == "none" or not density or density <= 0.0:
+                obstacles["density"] = DEFAULT_DENSITY
+        else:  # random / grouped
+            if previous == "none" or not density or density <= 0.0:
+                obstacles["density"] = DEFAULT_DENSITY
+            seed = obstacles.get("seed")
+            if isinstance(seed, bool) or not isinstance(seed, (int, np.integer)) or seed < 0:
+                obstacles["seed"] = DEFAULT_SEED
+            else:
+                obstacles["seed"] = int(seed)
+
+        obstacles["distribution"] = distribution
+        config["obstacles"] = obstacles
+        return self._apply_config(config)
+
+    def set_density(self, density: float) -> dict[str, Any]:
+        """Fija la densidad de obstaculos como fraccion en ``[0, 1]``."""
+        number = _numeric(density)
+        if number is None or not 0.0 <= number <= 1.0:
+            raise ValueError("La densidad debe ser una fraccion finita en [0, 1].")
+        config = copy.deepcopy(self._config)
+        obstacles = self._obstacles_copy()
+        distribution = obstacles.get("distribution", DEFAULT_DISTRIBUTION)
+        if distribution == "none" and not math.isclose(number, 0.0, abs_tol=1e-12):
+            raise ValueError(
+                "Con distribucion 'none' (sin obstaculos) la densidad debe ser 0."
+            )
+        obstacles["density"] = float(number)
+        config["obstacles"] = obstacles
+        return self._apply_config(config)
+
+    def set_seed(self, seed: int | None) -> dict[str, Any]:
+        """Fija la semilla; las distribuciones deterministas usan ``None``."""
+        if seed is not None:
+            if isinstance(seed, bool) or not isinstance(seed, (int, np.integer)):
+                raise ValueError("La semilla debe ser un entero no negativo o None.")
+            if int(seed) < 0:
+                raise ValueError("La semilla debe ser un entero no negativo o None.")
+            seed_value: int | None = int(seed)
+        else:
+            seed_value = None
+
+        config = copy.deepcopy(self._config)
+        obstacles = self._obstacles_copy()
+        distribution = obstacles.get("distribution", DEFAULT_DISTRIBUTION)
+        if distribution in STOCHASTIC_DISTRIBUTIONS:
+            if seed_value is None:
+                raise ValueError(
+                    f"La distribucion {distribution!r} requiere una semilla entera."
+                )
+            obstacles["seed"] = seed_value
+        else:
+            obstacles["seed"] = None
+        config["obstacles"] = obstacles
+        return self._apply_config(config)
+
+    def set_max_time(self, max_time: float) -> dict[str, Any]:
+        """Fija el tiempo maximo de simulacion en segundos."""
+        number = _numeric(max_time)
+        if number is None or number <= 0.0:
+            raise ValueError("El tiempo maximo debe ser un numero finito positivo.")
+        config = copy.deepcopy(self._config)
+        simulation = _section(config, "simulation")
+        simulation["max_time"] = float(number)
+        config["simulation"] = simulation
+        return self._apply_config(config)
+
+    def set_grid(self, nx: int, ny: int, nz: int) -> dict[str, Any]:
+        """Fija ``Nx, Ny, Nz`` conservando el paso espacial de la configuracion.
+
+        Las dimensiones fisicas se derivan como ``domain_size[i] = N_i * dx``.
+        El resto de parametros internos (dt, difusividad, temperaturas,
+        evaluacion) no se modifica.
+        """
+        dims: list[int] = []
+        for name, value in (("Nx", nx), ("Ny", ny), ("Nz", nz)):
+            if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+                raise ValueError(f"{name} debe ser un entero positivo.")
+            if int(value) <= 0:
+                raise ValueError(f"{name} debe ser un entero positivo.")
+            dims.append(int(value))
+        config = set_resolution(self._config, nx=dims[0], ny=dims[1], nz=dims[2])
+        return self._apply_config(config)
+
+    # ------------------------------------------------------------ validacion
+    def validate(self) -> dict[str, Any]:
+        """Valida la configuracion de forma interactiva mediante I2.
+
+        Retorna el diccionario de ``validate_config`` con ``valid``, ``errors``,
+        ``warnings`` y ``derived_parameters``. No aplica el preflight estricto
+        de ejecuciones experimentales oficiales.
+        """
+        try:
+            result = validate_configuration(
+                self._config, validate_fn=self._validate_fn
+            )
+        except Exception as exc:  # noqa: BLE001 - se informa en la GUI
+            result = {
+                "valid": False,
+                "errors": [f"No se pudo validar la configuracion: {exc}"],
+                "warnings": [],
+                "derived_parameters": {},
+            }
+        self.validation_result = copy.deepcopy(result)
+        self._notify("validated", result=copy.deepcopy(result))
+        return copy.deepcopy(result)
+
+    # --------------------------------------------------------------- sesion
+    def prepare_session(self) -> dict[str, Any]:
+        """Valida e inicializa la sesion sin avanzar temporalmente.
+
+        Si la configuracion es invalida o falla la inicializacion no deja una
+        sesion preparada y retorna un resultado estructurado con ``ok=False``.
+        """
+        validation = self.validate()
+        if not validation.get("valid", False):
+            self._session = None
+            errors = validation.get("errors", [])
+            if isinstance(errors, (str, bytes)) or not isinstance(errors, (list, tuple)):
+                errors = [str(errors)]
+            detail = "; ".join(str(item) for item in errors) or "configuracion invalida"
+            error = f"No se preparo la sesion: {detail}"
+            self._notify(
+                "session_not_prepared",
+                error=error,
+                validation=copy.deepcopy(validation),
+            )
+            return {
+                "ok": False,
+                "status": "invalid",
+                "validation": copy.deepcopy(validation),
+                "session": None,
+                "error": error,
+            }
+
+        try:
+            session = SimulationSession(
+                self._config, dependencies=self._resolved_dependencies
+            )
+        except Exception as exc:  # noqa: BLE001 - se informa en la GUI
+            self._session = None
+            error = f"No se pudo inicializar la sesion: {exc}"
+            self._notify(
+                "session_error",
+                error=error,
+                validation=copy.deepcopy(validation),
+            )
+            return {
+                "ok": False,
+                "status": "error",
+                "validation": copy.deepcopy(validation),
+                "session": None,
+                "error": error,
+            }
+
+        self._session = session
+        info = self.session_info()
+        self._notify(
+            "session_prepared",
+            validation=copy.deepcopy(validation),
+            session_info=copy.deepcopy(info),
+        )
+        return {
+            "ok": True,
+            "status": "prepared",
+            "validation": copy.deepcopy(validation),
+            "session": session,
+            "error": None,
+        }
+
+    def invalidate_session(self) -> None:
+        """Invalida manualmente la sesion preparada (si existia)."""
+        had_session = self._session is not None
+        self._session = None
+        if had_session:
+            self._notify("session_invalidated", revision=self._revision)
+
+    def get_initial_temperature(self) -> np.ndarray | None:
+        """Copia del campo termico inicial de la sesion o ``None``."""
+        if self._session is None:
+            return None
+        return np.array(self._session.get_temperature(), dtype=np.float64, copy=True)
+
+    def get_obstacle_mask(self) -> np.ndarray | None:
+        """Copia de la mascara booleana de obstaculos de la sesion o ``None``."""
+        if self._session is None:
+            return None
+        return np.array(self._session.get_obstacles(), dtype=bool, copy=True)
+
+    # --------------------------------------------------------------- resumenes
+    def grid_summary(self) -> dict[str, Any]:
+        """Resumen geometrico seguro de la configuracion vigente."""
+        domain = _section(self._config, "domain")
+        grid_raw = domain.get("grid_shape")
+        size_raw = domain.get("domain_size")
+        grid: list[int] | None = None
+        if isinstance(grid_raw, (list, tuple)) and len(grid_raw) == 3:
+            values = [_positive_int(value) for value in grid_raw]
+            if all(value is not None for value in values):
+                grid = [int(value) for value in values if value is not None]
+        domain_size: list[float] | None = None
+        if isinstance(size_raw, (list, tuple)) and len(size_raw) == 3:
+            values_float = [_numeric(value) for value in size_raw]
+            if all(value is not None and value > 0.0 for value in values_float):
+                domain_size = [float(value) for value in values_float if value is not None]
+        total_cells = int(math.prod(grid)) if grid is not None else None
+        dx = None
+        if grid is not None and domain_size is not None:
+            dx = domain_size[0] / grid[0]
+        return {
+            "grid_shape": tuple(grid) if grid is not None else None,
+            "domain_size": tuple(domain_size) if domain_size is not None else None,
+            "total_cells": total_cells,
+            "dx": dx,
+        }
+
+    def physical_summary(self) -> dict[str, Any]:
+        """Resumen compacto de las condiciones fisicas internas (solo lectura)."""
+        physics = _section(self._config, "physics")
+        simulation = _section(self._config, "simulation")
+        initial = _section(self._config, "initial_conditions")
+        grid = self.grid_summary()
+        return {
+            "material": physics.get("material"),
+            "diffusivity": physics.get("diffusivity"),
+            "boundary_condition": physics.get("boundary_condition"),
+            "dt": simulation.get("dt"),
+            "max_time": simulation.get("max_time"),
+            "ambient_temperature": initial.get("ambient_temperature"),
+            "hot_temperature": initial.get("hot_temperature"),
+            "hot_region_size": copy.deepcopy(initial.get("hot_region_size")),
+            "dx": grid["dx"],
+            "domain_size": grid["domain_size"],
+            "grid_shape": grid["grid_shape"],
+            "total_cells": grid["total_cells"],
+        }
+
+    def dependency_summary(self) -> dict[str, Any]:
+        """Origen de los componentes reales/provisionales que se usaran."""
+        if self._resolved_dependencies is not None:
+            return self._resolved_dependencies.describe()
+        return describe_dependencies()
+
+    def session_info(self) -> dict[str, Any]:
+        """Estado resumido de la sesion preparada y de su campo inicial."""
+        dependencies = (
+            self._session.dependency_info
+            if self._session is not None
+            else self.dependency_summary()
+        )
+        if self._session is None:
+            return {
+                "prepared": False,
+                "iteration": None,
+                "time": None,
+                "grid_shape": None,
+                "temperature_shape": None,
+                "total_cells": None,
+                "obstacle_cells": None,
+                "obstacle_fraction": None,
+                "free_temperature_min": None,
+                "free_temperature_max": None,
+                "free_temperature_mean": None,
+                "uses_provisional": bool(dependencies.get("uses_provisional", False)),
+                "dependency_info": dependencies,
+            }
+
+        temperature = self._session.get_temperature()
+        mask = self._session.get_obstacles()
+        free = ~np.asarray(mask, dtype=bool)
+        obstacle_cells = int(np.asarray(mask, dtype=bool).sum())
+        total_cells = int(np.asarray(mask).size)
+        if np.any(free):
+            free_t = temperature[free]
+            temp_min = float(np.min(free_t))
+            temp_max = float(np.max(free_t))
+            temp_mean = float(np.mean(free_t))
+        else:
+            temp_min = temp_max = temp_mean = None
+        return {
+            "prepared": True,
+            "iteration": int(self._session.get_iteration()),
+            "time": float(self._session.get_time()),
+            "grid_shape": tuple(temperature.shape),
+            "temperature_shape": tuple(temperature.shape),
+            "total_cells": total_cells,
+            "obstacle_cells": obstacle_cells,
+            "obstacle_fraction": (
+                obstacle_cells / total_cells if total_cells else 0.0
+            ),
+            "free_temperature_min": temp_min,
+            "free_temperature_max": temp_max,
+            "free_temperature_mean": temp_mean,
+            "uses_provisional": bool(self._session.uses_provisional),
+            "dependency_info": dependencies,
+        }

@@ -19,7 +19,8 @@ solución completa de las tareas de los cinco integrantes.
 | `src/simulation` (I1) | Núcleo vectorizado de la segunda entrega reutilizado para el caso sin obstáculos (`HeatSimulator`, `central_hot_region`, getters, `reset`). **Pendiente I1:** actualización con celdas bloqueadas, generación de obstáculos (`random`, `ordered`, `grouped`) y pruebas físicas ampliadas. |
 | `src/validation` (I2) | Implementado: validación de configuración, referencia analítica, RMSE, conservación, límites, aislamiento y convergencia. Evidencia real en `results/validation/`. |
 | `src/metrics` (I3) | Plantillas con firmas y `NotImplementedError`. **Pendiente I3:** métricas espaciales/temporales, `MetricsTracker` y difusividad efectiva por ventana de ajuste. |
-| `src/experimentation` (I4) | `expand_experiment_plan` (45 configuraciones), orquestador `run_experiment`/`run_experiment_batch`, exportador CSV/JSON/NPZ y `app.py`/`gui.launch` con mensaje de plantilla pendiente. **Pendiente I4:** visualización, GUI definitiva y pruebas con componentes reales. |
+| `src/experimentation` (I4) | `expand_experiment_plan` (45 configuraciones), orquestador `run_experiment`/`run_experiment_batch`, exportador CSV/JSON/NPZ, preflight/CLI y sesión incremental `SimulationSession`. |
+| `src/gui` (I4) | GUI V0.5 con PySide6 (dependencia opcional): configuración, opciones avanzadas de malla, validación I2, preparación/invalidación de sesiones y consulta del campo inicial y máscara de obstáculos. **Pendiente I4:** visualización 3D con PyVista/PyVistaQt, animación y controles de reproducción. |
 | `src/analysis` (I5) | `load_results` para resultados reales o sintéticos. **Pendiente I5:** estadísticas, tablas y gráficas comparativas. |
 | `fixtures/` | Datos **sintéticos** reproducibles, mocks de I1/I2/I3 y 45 ejecuciones sintéticas coherentes. |
 | `notebooks/` | Cinco notebooks iniciales válidos con ejemplos mínimos y secciones TODO. |
@@ -60,13 +61,14 @@ heat-diffusion/
 ├── requirements.txt
 ├── .gitignore
 ├── .gitattributes            # normalización de finales de línea
-├── app.py                    # punto de entrada de la GUI (plantilla pendiente)
+├── app.py                    # punto de entrada de la GUI (PySide6 opcional)
 ├── simulacion_difusion.py    # código original de la segunda entrega (referencia)
 ├── src/
 │   ├── simulation/           # I1: HeatSimulator, obstáculos, condiciones iniciales
 │   ├── validation/           # I2: validate_config, analítica, verificación, convergencia
 │   ├── metrics/              # I3: métricas espaciales, temporales y tracker
-│   ├── experimentation/      # I4: runner, exporter, visualization, gui
+│   ├── experimentation/      # I4: runner, exporter, preflight, CLI, visualization
+│   ├── gui/                  # I4: GUI PySide6 (controller, controls, window)
 │   └── analysis/             # I5: load_results, statistics, plots, tables
 ├── contracts/                # especificaciones e interfaces (fuente de verdad)
 ├── configs/                  # baseline, pilot, experiment_plan, validation
@@ -86,7 +88,7 @@ responsable.
 | **I1** | `src/simulation/` | Extender el simulador de la segunda entrega con obstáculos aislantes y distribuciones `random`, `ordered`, `grouped`; actualización incremental, condiciones iniciales/máscaras personalizadas, reset exacto y getters seguros. |
 | **I2** | `src/validation/` | Validar el simulador de I1: `validate_config`, solución analítica, RMSE, estabilidad, conservación de energía, límites térmicos, aislamiento de obstáculos y convergencia espacial/temporal. No crea un segundo simulador. |
 | **I3** | `src/metrics/` | Implementar métricas sobre celdas libres, criterios de homogenización, difusividad efectiva mediante ventana de ajuste válida, `MetricsTracker` incremental y mantener el diseño experimental de 45 ejecuciones. |
-| **I4** | `src/experimentation/` | Expandir el plan, ejecutar simulaciones con I1+I2+I3, exportar CSV/JSON/NPZ, desarrollar visualización dinámica y GUI definitiva, y mantener `app.py`. |
+| **I4** | `src/experimentation/`, `src/gui/` | Expandir el plan, ejecutar simulaciones con I1+I2+I3, exportar CSV/JSON/NPZ, mantener `app.py` y desarrollar la GUI interactiva (configuración/inicialización V0.5; visualización 3D pendiente). |
 | **I5** | `src/analysis/` | Cargar resultados, calcular estadísticas descriptivas, generar tablas y gráficas comparativas e interpretar resultados sin confundir repeticiones con muestras temporales. |
 
 ## 6. Dependencias entre componentes
@@ -130,8 +132,13 @@ python -m venv .venv
 # Windows (PowerShell): .\.venv\Scripts\Activate.ps1
 # Linux/macOS: source .venv/bin/activate
 python -m pip install -e ".[dev]"     # incluye Pytest y Jupyter para notebooks
+# GUI opcional (PySide6); no es necesaria para la ejecución por terminal:
+python -m pip install -e ".[gui]"
 # Alternativa: python -m pip install -e . && python -m pip install -r requirements.txt
 ```
+
+PySide6 se mantiene como **dependencia opcional** (`extra` `gui`): instalar o
+ejecutar el proyecto desde terminal no requiere bibliotecas gráficas.
 
 Verificar la instalación:
 
@@ -191,7 +198,12 @@ Las pruebas de funcionalidades pendientes están marcadas con
 `@pytest.mark.xfail(strict=True, raises=NotImplementedError, ...)`; cuando el
 integrante correspondiente implemente la funcionalidad, esas pruebas pasarán a
 `XPASS` (fallo estricto) y deberán convertirse en pruebas normales. No hay
-pruebas que simulen validar funcionalidades inexistentes.
+pruebas que simulan validar funcionalidades inexistentes.
+
+Las pruebas de widgets de la GUI (`tests/test_gui.py`) requieren PySide6 y se
+omiten automáticamente si no está instalado; las del controlador y la lógica
+de configuración se ejecutan siempre. En entornos sin pantalla se usa
+`QT_QPA_PLATFORM=offscreen`.
 
 ## 11. Flujo de experimentación
 
@@ -263,19 +275,42 @@ timeseries = data["timeseries"]
 - Las funciones `calculate_statistics`, `generate_comparison_tables` y
   `generate_comparison_plots` están pendientes de implementación por I5.
 
-## 13. Ejecución futura de la GUI
+## 13. GUI de configuración e inicialización (I4 V0.5)
 
 ```bash
+python -m pip install -e ".[gui]"   # instala PySide6 (opcional)
 python app.py
 ```
 
-Actualmente `app.py` llama a `experimentation.gui.launch()`, que muestra un
-mensaje indicando que la GUI es una plantilla pendiente y no abre ventana. La
-GUI definitiva (I4) deberá permitir seleccionar densidad y distribución,
-iniciar/pausar/reiniciar, avanzar incrementalmente, visualizar el campo
-térmico, mostrar métricas instantáneas y controlar la velocidad de
-reproducción. No se impone biblioteca gráfica en esta etapa y la GUI **no** es
-necesaria para ejecutar las 45 simulaciones por lotes.
+La GUI V0.5 utiliza PySide6 y está implementada en `src/gui/`
+(`controller.py`, `controls.py`, `window.py`); `app.py` y
+`experimentation.gui.launch()` son puntos de entrada perezosos. Si PySide6 no
+está instalado, `python app.py` muestra un mensaje con la instrucción de
+instalación sin afectar a la ejecución por terminal.
+
+La ventana tiene tres regiones redimensionables: panel izquierdo de
+configuración, panel central reservado para la futura visualización 3D con
+PyVista/PyVistaQt y panel inferior de estado/validaciones/mensajes. Incluye:
+
+- distribución de obstáculos (`none`, `random`, `ordered`, `grouped`) con
+  densidad (slider + entrada numérica sincronizados), semilla y tiempo máximo;
+  los controles se deshabilitan y normalizan según la distribución;
+- sección colapsable «Opciones avanzadas» (cerrada por defecto) con `Nx`, `Ny`
+  y `Nz` independientes que conservan `dx` y recalculan `domain_size`, mostrando
+  celdas totales y dimensiones físicas de solo lectura;
+- resumen compacto de condiciones físicas internas (material, difusividad,
+  `dt`, temperaturas y región caliente) sin controles editables; estos
+  parámetros se preservan al cargar/modificar/guardar JSON;
+- menú para cargar, guardar y restablecer (`configs/baseline.json`);
+- botones «Validar configuración» (I2 interactivo, no preflight oficial) y
+  «Preparar simulación» (inicializa `SimulationSession` en `t = 0` sin avanzar);
+- invalidación automática de la sesión preparada al modificar parámetros y
+  consulta del campo térmico inicial y la máscara de obstáculos;
+- identificación visible de dependencias reales o provisionales inyectadas.
+
+No incluye todavía renderizado 3D, animación térmica, controles de reproducción
+ni ejecución gráfica de lotes. La GUI **no** es necesaria para ejecutar las 45
+simulaciones por lotes. Detalles en [`src/gui/README.md`](src/gui/README.md).
 
 ## 14. Convenciones de desarrollo colaborativo
 
