@@ -1,4 +1,4 @@
-# Módulo de análisis estadístico (`src/analysis/`) — Responsable: I5
+# Módulo de análisis estadístico (`src/analysis/`)
 
 ## Objetivo del módulo
 
@@ -11,7 +11,7 @@ resultados.
 
 Análisis de datos con Pandas y Matplotlib. El módulo solo depende del contrato
 de salida (`summary.csv`, `timeseries.csv`, `configurations.json`,
-`metadata.json`), por lo que I5 puede avanzar con los fixtures sintéticos y
+`metadata.json`), por lo que el módulo puede avanzar con los fixtures sintéticos y
 luego cambiar a resultados reales **sin modificar el código de análisis**.
 
 ## Conocimientos necesarios
@@ -95,7 +95,7 @@ def generate_comparison_plots(summary, timeseries, output_dir): ...
 - **Salidas**: DataFrames de estadísticas y tablas, lista de rutas de figuras
   en `output_dir`.
 - **Datos faltantes**: `load_results` convierte faltantes a `NaN` en columnas
-  numéricas; `homogenized` queda booleano. I5 debe excluir `NaN` del estadístico
+  numéricas; `homogenized` queda booleano. El análisis debe excluir `NaN` del estadístico
   correspondiente e informar `n` válido.
 - **Metodología**:
   - cada fila de `summary` es una repetición independiente;
@@ -192,14 +192,105 @@ pytest -q
 - Modificar los contratos de entrada/salida sin acuerdo.
 - Interpretar datos sintéticos como resultados físicos.
 
+## Decisiones metodológicas y salidas definitivas
+
+### Carga y trazabilidad
+
+`load_results` valida las columnas obligatorias de `summary.csv` y
+`timeseries.csv`, rechaza `run_id` duplicados o faltantes y series con
+`run_id` desconocidos, convierte faltantes a `NaN` y `homogenized` a booleano.
+Si existe `metadata.json`, exige `origin` en `{"synthetic", "experimental"}`.
+El origen se propaga en `summary.attrs["origin"]` y
+`timeseries.attrs["origin"]`; con fixtures sin metadatos se marca como
+`synthetic`. Las figuras generadas con origen sintético llevan una nota
+discreta indicando que no son evidencia física.
+
+### Estadísticas por escenario
+
+`calculate_statistics` agrupa por `(distribution, density_requested)` y usa
+solo ejecuciones con `status == "completed"`. Devuelve una fila por escenario
+con las columnas:
+
+- `distribution`, `density_requested`;
+- `n_runs`, `n_completed`, `n_homogenized`, `homogenized_proportion`,
+  `deterministic`, `density_actual_mean`;
+- para cada indicador en `homogenization_time`, `effective_diffusivity`,
+  `final_variance` y `final_gradient`, las columnas
+  `<indicador>_mean`, `<indicador>_std`, `<indicador>_median`,
+  `<indicador>_min`, `<indicador>_max`, `<indicador>_n` y
+  `<indicador>_variation_pct`.
+
+Cada fila de `summary` es una repetición independiente. La desviación estándar
+es muestral (`ddof=1`) y se deja como `NaN` cuando hay menos de dos valores
+válidos o cuando la distribución es `ordered`, porque es determinista. Los
+valores `NaN` se excluyen del cálculo y `<indicador>_n` informa el número de
+valores válidos. La variación porcentual es
+`100 * (media_escenario - media_base) / |media_base|` usando como base
+`distribution == "none"` y queda `NaN` si no hay caso base o la base es cero.
+`homogenized_proportion` se calcula sobre las ejecuciones completadas del
+escenario.
+
+### Tablas comparativas
+
+`generate_comparison_tables` devuelve un diccionario con estas tablas de
+Pandas:
+
+- `scenario_summary`: estadísticas por `(distribution, density_requested)`.
+- `by_distribution`: agregado por distribución.
+- `by_density`: agregado por densidad solicitada.
+- `homogenization_proportion`: tabla pivote distribución x densidad con
+  proporción homogenizada y columna `total`.
+
+Si se indica `output_dir`, cada tabla se exporta como `<clave>.csv` y
+`<clave>.md` con encabezados descriptivos en español y unidades. Los booleanos
+se escriben como `true` o `false` en la exportación; los faltantes quedan
+vacíos en CSV y Markdown.
+
+### Gráficas comparativas
+
+`generate_comparison_plots` usa el backend `Agg`, guarda PNG a 250 dpi y
+devuelve las rutas en este orden:
+
+1. `01_varianza_temporal.png` (varianza frente a tiempo)
+2. `02_varianza_normalizada_temporal.png` (`Var(t)/Var(0)`)
+3. `03_gradiente_termico_temporal.png` (gradiente térmico frente a tiempo)
+4. `04_tiempo_homogenizacion_vs_densidad.png`
+5. `05_difusividad_efectiva_vs_densidad.png`
+6. `06_comparacion_distribuciones.png` (varianza final media y caso base)
+7. `07_proporcion_homogenizadas.png`
+
+En las gráficas temporales el color identifica la distribución y el estilo de
+línea la densidad. En las gráficas frente a densidad, el color identifica la
+distribución. Las barras de error representan la desviación estándar muestral
+entre ejecuciones y no se dibujan para `ordered` ni cuando hay menos de dos
+valores válidos. Las series temporales se promedian por escenario después de
+agregar por `run_id`, nunca tratando cada instante como repetición
+independiente.
+
+### Ejecución completa
+
+El módulo incluye un punto de entrada `python -m analysis` y un `Makefile`:
+
+```bash
+# Con fixtures sintéticos
+make
+
+# Con resultados reales exportados por experimentación
+make RESULTS_DIR=results/experiments/real/factorial OUTPUT_DIR=results/analysis
+```
+
+El comando genera `results/analysis/tables/` y `results/analysis/figures/`.
+La bandera `--results-dir` y `--output-dir` también puede pasarse directamente
+a `python -m analysis`.
+
 ## Checklist de implementación
 
-- [ ] Revisar `contracts/output_spec.md` y `contracts/interfaces.md`.
-- [ ] Verificar `load_results` con fixtures y con exportación real/sintética.
-- [ ] Implementar `calculate_statistics` (media, desv. est., mediana, mín, máx,
+- [x] Revisar `contracts/output_spec.md` y `contracts/interfaces.md`.
+- [x] Verificar `load_results` con fixtures y con exportación real/sintética.
+- [x] Implementar `calculate_statistics` (media, desv. est., mediana, mín, máx,
       n válido, variación % vs base, proporción homogenizada).
-- [ ] Implementar `generate_comparison_tables`.
-- [ ] Implementar `generate_comparison_plots` (7 gráficas).
-- [ ] Respetar repeticiones independientes y `ordered` determinista.
-- [ ] Convertir los `xfail` de `tests/test_analysis.py` en pruebas activas.
-- [ ] Actualizar `notebooks/analysis.ipynb` y el README.
+- [x] Implementar `generate_comparison_tables`.
+- [x] Implementar `generate_comparison_plots` (7 gráficas).
+- [x] Respetar repeticiones independientes y `ordered` determinista.
+- [x] Convertir los `xfail` de `tests/test_analysis.py` en pruebas activas.
+- [x] Actualizar `notebooks/analysis.ipynb` y el README.

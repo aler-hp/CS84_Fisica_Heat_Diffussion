@@ -120,23 +120,15 @@ def _maybe_log_scale(ax: plt.Axes, arrays: list[np.ndarray]) -> None:
         ax.set_yscale("log")
 
 
-def _density_color(density: float, densities: list[float]) -> str:
+def _density_linestyle(density: float, densities: list[float]) -> str:
+    styles = ["-", "--", "-.", ":"]
     if not densities:
-        return "#1f77b4"
-    if len(densities) <= 10:
-        palette = plt.get_cmap("tab10")
-        index = densities.index(density)
-        rgba = palette(index % 10)
-        return "#%02x%02x%02x" % tuple(
-            int(round(255 * channel)) for channel in rgba[:3]
-        )
-    cmap = plt.get_cmap("viridis")
-    index = densities.index(density)
-    frac = index / max(len(densities) - 1, 1)
-    rgba = cmap(frac)
-    return "#%02x%02x%02x" % tuple(
-        int(round(255 * channel)) for channel in rgba[:3]
-    )
+        return "-"
+    if len(densities) == 1:
+        index = 0
+    else:
+        index = densities.index(density) if density in densities else 0
+    return styles[index % len(styles)]
 
 
 def _prepare_temporal(
@@ -238,26 +230,31 @@ def _plot_temporal(
         sub = reduced[mask].sort_values("time")
         if sub.empty:
             continue
-        if distribution == "none":
-            color = "#111111"
+        color = _DISTRIBUTION_COLORS.get(distribution, "#1f77b4")
+        if distribution == "none" or pd.isna(density):
+            linestyle = "-"
         else:
-            try:
-                color = _density_color(float(density), densities)
-            except (TypeError, ValueError):
-                color = "#1f77b4"
+            linestyle = _density_linestyle(float(density), densities)
         label = f"{distribution} (dens={density_label})"
         ax.plot(
             sub["time"].to_numpy(),
             sub["value"].to_numpy(),
             color=color,
-            linestyle=_DISTRIBUTION_LINESTYLES.get(distribution, "-"),
+            linestyle=linestyle,
             linewidth=1.5 if distribution == "none" else 1.3,
             label=label,
             alpha=0.9,
         )
         plotted.append(sub["value"].to_numpy())
     if ax.lines:
-        ax.legend(fontsize=6.5, ncol=2, loc="best", framealpha=0.85)
+        ax.legend(
+            title="Distribución (densidad)",
+            fontsize=6.5,
+            title_fontsize=7,
+            ncol=2,
+            loc="best",
+            framealpha=0.85,
+        )
     _style_axis(ax, title, "Tiempo (s)", ylabel)
     _maybe_log_scale(ax, plotted)
 

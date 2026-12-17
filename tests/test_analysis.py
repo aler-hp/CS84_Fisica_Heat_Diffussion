@@ -1,6 +1,10 @@
-"""Pruebas del modulo de analisis (I5) sobre datos sinteticos."""
+"""Pruebas del modulo de analisis sobre datos sinteticos y exportados."""
 
 from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -212,7 +216,7 @@ def test_load_results_accepts_exported_contract_names(configs_dir, load_json, tm
 
 
 # ---------------------------------------------------------------------------
-# Estadisticas, tablas y graficas comparativas (I5)
+# Estadisticas, tablas y graficas comparativas
 # ---------------------------------------------------------------------------
 
 
@@ -233,3 +237,175 @@ def test_generate_comparison_plots(synthetic_results, tmp_path):
         synthetic_results["summary"], synthetic_results["timeseries"], tmp_path / "plots"
     )
     assert isinstance(paths, list)
+
+
+def test_statistics_columns_deterministic_and_variation(synthetic_results):
+    summary = synthetic_results["summary"]
+    stats = calculate_statistics(summary)
+    assert len(stats) == 13
+    assert {"distribution", "density_requested", "n_runs", "n_completed",
+            "homogenized_proportion", "deterministic"} <= set(stats.columns)
+    for metric in (
+        "homogenization_time",
+        "effective_diffusivity",
+        "final_variance",
+        "final_gradient",
+    ):
+        for suffix in ("mean", "std", "median", "min", "max", "n", "variation_pct"):
+            assert f"{metric}_{suffix}" in stats.columns
+
+    ordered = stats[stats["distribution"] == "ordered"]
+    assert not ordered.empty
+    assert ordered["deterministic"].all()
+    for metric in ("homogenization_time", "effective_diffusivity",
+                   "final_variance", "final_gradient"):
+        assert ordered[f"{metric}_std"].isna().all()
+
+    random_stats = stats[stats["distribution"] == "random"]
+    assert not random_stats["deterministic"].any()
+    assert random_stats["final_variance_std"].notna().any()
+    assert stats["homogenized_proportion"].between(0.0, 1.0).all()
+    base = stats[stats["distribution"] == "none"].iloc[0]
+    assert base["final_variance_variation_pct"] == pytest.approx(0.0)
+
+
+def test_statistics_handles_nan_failed_runs_and_missing_baseline():
+    summary = pd.DataFrame(
+        {
+            "distribution": ["random", "random", "random"],
+            "density_requested": [0.10, 0.10, 0.10],
+            "status": ["completed", "completed", "failed"],
+            "homogenized": [True, False, False],
+            "homogenization_time": [0.5, np.nan, 0.1],
+            "effective_diffusivity": [np.nan, np.nan, 1e-4],
+            "final_variance": [1.0, np.nan, 5.0],
+            "final_gradient": [2.0, 3.0, 4.0],
+        }
+    )
+    stats = calculate_statistics(summary)
+    assert len(stats) == 1
+    row = stats.iloc[0]
+    assert row["n_runs"] == 3
+    assert row["n_completed"] == 2
+    assert row["homogenized_proportion"] == pytest.approx(0.5)
+    assert row["homogenization_time_n"] == 1
+    assert row["homogenization_time_mean"] == pytest.approx(0.5)
+    assert pd.isna(row["homogenization_time_std"])
+    assert row["effective_diffusivity_n"] == 0
+    assert pd.isna(row["effective_diffusivity_mean"])
+    assert row["final_variance_n"] == 1
+    assert row["final_gradient_n"] == 2
+    assert row["final_gradient_std"] == pytest.approx(np.std([2.0, 3.0], ddof=1))
+    assert pd.isna(row["final_variance_variation_pct"])
+
+
+def test_statistics_requires_group_columns():
+    with pytest.raises(ValueError):
+        calculate_statistics(pd.DataFrame({"distribution": ["none"]}))
+    with pytest.raises(TypeError):
+        calculate_statistics([1, 2, 3])
+
+
+def test_comparison_tables_structure_and_exports(synthetic_results, tmp_path):
+    tables = generate_comparison_tables(
+        synthetic_results["summary"], output_dir=tmp_path / "tables"
+    )
+    expected = {
+        "scenario_summary",
+        "by_distribution",
+        "by_density",
+        "homogenization_proportion",
+    }
+    assert set(tables) == expected
+    assert all(isinstance(table, pd.DataFrame) for table in tables.values())
+    assert "distribution" in tables["by_distribution"].columns
+    assert "density_requested" in tables["by_density"].columns
+    pivot = tables["homogenization_proportion"]
+    assert "distribution" in pivot.columns and "total" in pivot.columns
+
+    for key in expected:
+        for extension in ("csv", "md"):
+            path = tmp_path / "tables" / f"{key}.{extension}"
+            assert path.is_file()
+            assert path.stat().st_size > 0
+    first_line = (tmp_path / "tables" / "by_density.csv").read_text(
+        encoding="utf-8"
+    ).splitlines()[0]
+    assert "Distribución" in first_line or "Densidad" in first_line
+
+
+def test_comparison_plots_generate_seven_nonempty_png(synthetic_results, tmp_path):
+    paths = generate_comparison_plots(
+        synthetic_results["summary"],
+        synthetic_results["timeseries"],
+        tmp_path / "figures",
+    )
+    expected_names = [
+        "01_varianza_temporal.png",
+        "02_varianza_normalizada_temporal.png",
+        "03_gradiente_termico_temporal.png",
+        "04_tiempo_homogenizacion_vs_densidad.png",
+        "05_difusividad_efectiva_vs_densidad.png",
+        "06_comparacion_distribuciones.png",
+        "07_proporcion_homogenizadas.png",
+    ]
+    assert isinstance(paths, list)
+    assert [path.name for path in paths] == expected_names
+    for path in paths:
+        assert isinstance(path, Path)
+        assert path.is_file()
+        assert path.stat().st_size > 0
+
+
+def test_comparison_plots_handle_single_baseline_scenario(synthetic_results, tmp_path):
+    summary = synthetic_results["summary"]
+    timeseries = synthetic_results["timeseries"]
+    baseline_summary = summary[summary["run_id"] == "baseline"].copy()
+    baseline_ts = timeseries[timeseries["run_id"] == "baseline"].copy()
+    paths = generate_comparison_plots(
+        baseline_summary, baseline_ts, tmp_path / "single"
+    )
+    assert len(paths) == 7
+    assert all(path.is_file() and path.stat().st_size > 0 for path in paths)
+
+
+def test_load_results_propagates_origin_and_validates_structure(
+    fixtures_dir, tmp_path
+):
+    export_dir = tmp_path / "exported"
+    export_dir.mkdir()
+    shutil.copy(fixtures_dir / "sample_summary.csv", export_dir / "summary.csv")
+    shutil.copy(
+        fixtures_dir / "sample_timeseries.csv", export_dir / "timeseries.csv"
+    )
+    (export_dir / "metadata.json").write_text(
+        json.dumps({"origin": "experimental"}), encoding="utf-8"
+    )
+    loaded = load_results(export_dir)
+    assert loaded["metadata"]["origin"] == "experimental"
+    assert loaded["summary"].attrs["origin"] == "experimental"
+    assert loaded["timeseries"].attrs["origin"] == "experimental"
+
+    bad_meta = tmp_path / "bad_meta"
+    bad_meta.mkdir()
+    shutil.copy(fixtures_dir / "sample_summary.csv", bad_meta / "summary.csv")
+    shutil.copy(
+        fixtures_dir / "sample_timeseries.csv", bad_meta / "timeseries.csv"
+    )
+    (bad_meta / "metadata.json").write_text(
+        json.dumps({"origin": "desconocido"}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError):
+        load_results(bad_meta)
+
+    broken = tmp_path / "broken_columns"
+    broken.mkdir()
+    broken_summary = pd.read_csv(fixtures_dir / "sample_summary.csv").drop(
+        columns=["status"]
+    )
+    broken_summary.to_csv(broken / "summary.csv", index=False)
+    shutil.copy(
+        fixtures_dir / "sample_timeseries.csv", broken / "timeseries.csv"
+    )
+    with pytest.raises(ValueError):
+        load_results(broken)

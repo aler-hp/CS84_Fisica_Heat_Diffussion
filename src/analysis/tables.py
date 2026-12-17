@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .statistics import _aggregate_by, _completed_mask, calculate_statistics
+from .statistics import _aggregate_by, _completed_mask, _to_bool, calculate_statistics
 
 _COLUMN_DISPLAY: dict[str, str] = {
     "distribution": "Distribución",
@@ -123,9 +123,7 @@ def _homogenization_proportion_table(summary: pd.DataFrame) -> pd.DataFrame:
     )
     if "homogenized" not in frame.columns:
         return pd.DataFrame(columns=["distribution", "total"])
-    frame["homogenized"] = frame["homogenized"].map(
-        lambda value: value if isinstance(value, (bool, np.bool_)) else False
-    )
+    frame["homogenized"] = frame["homogenized"].map(_to_bool).astype(bool)
     completed = _completed_mask(frame)
     completed_frame = frame[completed]
     if completed_frame.empty:
