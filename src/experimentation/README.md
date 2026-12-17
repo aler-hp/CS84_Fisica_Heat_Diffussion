@@ -6,13 +6,14 @@ Configurar y ejecutar simulaciones individuales de difusión térmica usando los
 componentes de I1 (`simulation`), I2 (`validation`) e I3 (`metrics`), exportar
 resultados según `contracts/output_spec.md` y, en etapas posteriores,
 implementar la visualización. Esta entrega corresponde a
-**I4 V0.1 + V0.2 + V0.3 + V0.4 + V0.5**: gestión de configuraciones,
+**I4 V0.1 + V0.2 + V0.3 + V0.4 + V0.5 + V0.6**: gestión de configuraciones,
 dependencias explícitas, ejecución individual incremental, expansión dinámica
 del plan, ejecución secuencial por lotes con progreso, exportación
-reproducible, preflight científico, CLI de terminal y primera versión de la
-GUI PySide6 (configuración e inicialización; el paquete `src/gui/` tiene su
-propio README). No incluye paralelismo, renderizado 3D, análisis estadístico
-nuevo ni ejecuta automáticamente las 45 simulaciones oficiales.
+reproducible, preflight científico, CLI de terminal, GUI PySide6 de
+configuración/inicialización y visor tridimensional PyVista/PyVistaQt (el
+paquete `src/gui/` tiene su propio README). No incluye paralelismo, animación
+o reproducción interactiva, análisis estadístico nuevo ni ejecuta
+automáticamente las 45 simulaciones oficiales.
 
 ## Estado de los módulos de los que depende I4
 
@@ -125,7 +126,8 @@ La interfaz gráfica V0.5 vive en `src/gui/` y usa **PySide6 como dependencia
 opcional** (`pip install -e ".[gui]"`); la ejecución por terminal no importa
 bibliotecas gráficas. `app.py`, `experimentation.gui.launch()` y
 `gui.launch()` abren la ventana si PySide6 está disponible o muestran un
-mensaje de instalación en caso contrario.
+mensaje de instalación en caso contrario. En V0.6 el extra `gui` incorpora
+además PyVista y PyVistaQt para el visor tridimensional.
 
 1. Ventana principal con panel izquierdo de configuración, panel central
    reservado para PyVista/PyVistaQt y panel inferior de estado/validaciones/
@@ -147,6 +149,36 @@ mensaje de instalación en caso contrario.
    provisionales inyectadas explícitamente.
 6. Sin renderizado 3D, animación, reproducción ni ejecución gráfica de lotes.
 
+## Alcance obligatorio de I4 V0.6 (visualización tridimensional)
+
+Se incorpora `src/gui/visualization.py` con PyVista y PyVistaQt como
+dependencias opcionales del extra `gui` (`pip install -e ".[gui]"`). La
+ejecución desde terminal no importa bibliotecas gráficas.
+
+1. El panel central de la GUI reemplaza el marcador de posición por un visor
+   PyVistaQt (`QtInteractor`) con mallas de celdas discretas: una malla
+   `ImageData`/`UnstructuredGrid` para las celdas libres coloreadas por
+   temperatura y otra independiente para los obstáculos (sin temperatura
+   física ni barra de colores).
+2. Barra de colores fija en °C basada en las temperaturas iniciales de las
+   celdas libres, ejes de orientación/dominio y correspondencia exacta entre
+   índices NumPy `(i, j, k)` y coordenadas PyVista `(x, y, z)` para dominios
+   rectangulares.
+3. Controles visuales separados de la configuración física: rotar/zoom/
+   restablecer cámara, opacidad del campo, visibilidad de obstáculos y cortes
+   internos XY/XZ/YZ con slider adaptado a la dimensión del eje normal.
+   Modificarlos no invalida la sesión.
+4. «Preparar simulación» construye/actualiza la escena con el campo inicial y
+   la máscara; si cambia la configuración se marca la escena anterior como
+   desactualizada hasta preparar una nueva sesión.
+5. Interfaz incremental preparada para V0.7: `initialize_field`,
+   `update_temperature`, `set_opacity`, `set_obstacles_visible`, `set_slice`,
+   `show_full_domain`, `reset_camera`, `clear`. `update_temperature` reutiliza
+   geometría y actores, conserva la escala y no restablece la cámara. La
+   preparación repetida no acumula objetos gráficos.
+6. Sin reproducción continua, pausa/reanudación, velocidad, gráficas dinámicas
+   ni ejecución gráfica de lotes.
+
 ## Arquitectura
 
 ```text
@@ -158,12 +190,16 @@ src/experimentation/
 ├── exporter.py        # exportación CSV/JSON/NPZ y ProgressiveExporter
 ├── preflight.py       # verificación de preparación experimental
 ├── __main__.py        # CLI python -m experimentation
-- **Visualizaci?n/GUI:** `visualization.py` implementa el corte 2D, el mapa
-  t?rmico y la animaci?n. La GUI V0.5 (`src/gui/`) permite configurar, validar
-  e inicializar sesiones (`SimulationSession` en `t = 0`), pero a?n no renderiza
-  el campo 3D ni incorpora PyVista/PyVistaQt, animaci?n o controles de
-  reproducci?n; el panel central est? reservado para esa integraci?n. PySide6
-  es opcional y las pruebas de widgets se omiten si no est? instalado.
+├── visualization.py   # plantillas estáticas de gráficas de análisis
+└── gui.py             # envoltorio perezoso de gui.launch()
+
+src/gui/
+├── __init__.py        # launch() perezoso y GuiController
+├── controller.py      # configuración, validación I2 y SimulationSession sin Qt
+├── controls.py        # widgets de parámetros y controles de visualización
+├── visualization.py   # visor 3D PyVista/PyVistaQt y panel central
+├── window.py          # ventana principal de tres regiones
+└── README.md
 ```
 
 Pruebas específicas:
@@ -177,6 +213,7 @@ tests/
 ├── test_preflight.py
 ├── test_cli.py
 ├── test_gui.py
+├── test_visualization.py
 └── test_integration.py
 ```
 
@@ -690,8 +727,8 @@ tables = generate_comparison_tables(loaded["summary"])
 python -m pytest tests/test_preflight.py tests/test_cli.py -q
 python -m pytest -q
 python -m experimentation --plan configs/experiment_plan.json --check-only
-python -m pip install -e ".[gui]"   # PySide6 opcional para la GUI
-python app.py   # abre la GUI V0.5 de configuración e inicialización
+python -m pip install -e ".[gui]"   # PySide6 + PyVista + PyVistaQt (opcional)
+python app.py   # abre la GUI V0.6 de configuración y visualización 3D
 ```
 
 ## Limitaciones e incompatibilidades pendientes
@@ -703,12 +740,14 @@ python app.py   # abre la GUI V0.5 de configuración e inicialización
 - **Ventana de difusividad:** el plan mantiene
   `effective_diffusivity_fit_window = null`; no se estima `D_eff` (WARNING no
   bloqueante permitido por el contrato de I3).
-- **Visualizaci?n/GUI:** `visualization.py` implementa el corte 2D, el mapa
-  t?rmico y la animaci?n. La GUI V0.5 (`src/gui/`) permite configurar, validar
-  e inicializar sesiones (`SimulationSession` en `t = 0`), pero a?n no renderiza
-  el campo 3D ni incorpora PyVista/PyVistaQt, animaci?n o controles de
-  reproducci?n; el panel central est? reservado para esa integraci?n. PySide6
-  es opcional y las pruebas de widgets se omiten si no est? instalado.
+- **Visualización/GUI:** `src/experimentation/visualization.py` contiene las
+  plantillas estáticas de gráficas; el visor 3D interactivo vive en
+  `src/gui/visualization.py` con PyVista/PyVistaQt (V0.6). La GUI permite
+  configurar, validar, preparar sesiones y visualizar el campo y obstáculos con
+  escala térmica fija, opacidad y cortes XY/XZ/YZ, además de exponer
+  `update_temperature` para V0.7. Aún no incluye reproducción continua,
+  animación, pausa/velocidad ni ejecución gráfica de lotes. PySide6, PyVista y
+  PyVistaQt son opcionales; las pruebas de widgets/visor se omiten si faltan.
 - **Exportación:** no hay exportación incremental a nivel de fila dentro de una
   simulación (solo por simulación finalizada con `ProgressiveExporter`); una
   exportación con `overwrite=True` reemplaza los archivos obligatorios pero no

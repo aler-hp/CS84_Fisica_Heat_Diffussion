@@ -18,7 +18,8 @@ contiene todavía la implementación completa de las tareas de los integrantes.
 - **I3 — `src/metrics/`**: métricas espaciales/temporales sobre celdas libres,
   homogenización, difusividad efectiva y `MetricsTracker`.
 - **I4 — `src/experimentation/` y `src/gui/`**: expansión del plan (45
-  ejecuciones), runner, exportación, visualización, GUI PySide6 y `app.py`.
+  ejecuciones), runner, exportación, visualización PyVista/PyVistaQt, GUI
+  PySide6 y `app.py`.
 - **I5 — `src/analysis/`**: carga de resultados, estadísticas, tablas y
   gráficas comparativas.
 
@@ -57,8 +58,9 @@ actualizar `contracts/` y las pruebas/fixtures afectados en el mismo cambio.
 ## Convenciones de código
 
 - Python ≥ 3.10, anotaciones de tipos y docstrings (español).
-- PySide6 es dependencia opcional de la GUI (`src/gui/`); la ejecución por
-  terminal no debe importar bibliotecas gráficas.
+- PySide6, PyVista y PyVistaQt son dependencias opcionales de la GUI
+  (`src/gui/`, extra `gui`); la ejecución por terminal no debe importar
+  bibliotecas gráficas.
 - NumPy para cálculo, Pandas para resultados, Matplotlib para visualización.
 - No introducir dependencias circulares: `simulation` no importa otros
   módulos del proyecto; `experimentation` es el único orquestador que importa
@@ -74,8 +76,8 @@ actualizar `contracts/` y las pruebas/fixtures afectados en el mismo cambio.
 python -m pip install -e ".[dev]"
 python fixtures/generate_fixtures.py
 python -m pytest
-python -m pip install -e ".[gui]"   # PySide6 opcional para la GUI
-python app.py   # abre la GUI de configuración e inicialización (V0.5)
+python -m pip install -e ".[gui]"   # PySide6 + PyVista + PyVistaQt (opcional)
+python app.py   # abre la GUI de configuración y visualización 3D (V0.6)
 ```
 
 Las pruebas pendientes usan `@pytest.mark.xfail(strict=True, raises=NotImplementedError)`.

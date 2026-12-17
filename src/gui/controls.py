@@ -13,6 +13,7 @@ from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -398,4 +399,233 @@ class ConfigurationPanel(QWidget):
             f"T ambiente = {_format_number(initial.get('ambient_temperature'))} °C · "
             f"T inicial caliente = {_format_number(initial.get('hot_temperature'))} °C · "
             f"Región caliente: {region_text}"
+        )
+
+
+class VisualizationControlBar(QWidget):
+    """Controles compactos de visualización, separados de los parámetros físicos.
+
+    Emite eventos para que el visor los aplique; modificar estos controles no
+    toca la configuración física ni la sesión preparada.
+    """
+
+    opacity_changed = Signal(float)
+    obstacles_visibility_changed = Signal(bool)
+    view_mode_changed = Signal(str)
+    slice_index_changed = Signal(int)
+    reset_camera_requested = Signal()
+    rotate_requested = Signal(float)
+    zoom_requested = Signal(float)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._syncing = False
+        self._available = False
+        self._slice_axis: str | None = None
+        self._slice_dimension: int | None = None
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(4)
+
+        camera_row = QHBoxLayout()
+        camera_row.setSpacing(4)
+        self.rotate_left_button = QToolButton(self)
+        self.rotate_left_button.setText("⟲")
+        self.rotate_left_button.setToolTip("Rotar la cámara a la izquierda")
+        self.rotate_right_button = QToolButton(self)
+        self.rotate_right_button.setText("⟳")
+        self.rotate_right_button.setToolTip("Rotar la cámara a la derecha")
+        self.zoom_in_button = QToolButton(self)
+        self.zoom_in_button.setText("＋")
+        self.zoom_in_button.setToolTip("Acercar la cámara")
+        self.zoom_out_button = QToolButton(self)
+        self.zoom_out_button.setText("－")
+        self.zoom_out_button.setToolTip("Alejar la cámara")
+        self.reset_camera_button = QPushButton("Vista inicial", self)
+        self.reset_camera_button.setToolTip(
+            "Restablecer la perspectiva inicial de la cámara"
+        )
+        self.rotate_left_button.clicked.connect(
+            lambda: self.rotate_requested.emit(-30.0)
+        )
+        self.rotate_right_button.clicked.connect(
+            lambda: self.rotate_requested.emit(30.0)
+        )
+        self.zoom_in_button.clicked.connect(lambda: self.zoom_requested.emit(1.2))
+        self.zoom_out_button.clicked.connect(
+            lambda: self.zoom_requested.emit(1.0 / 1.2)
+        )
+        self.reset_camera_button.clicked.connect(
+            self.reset_camera_requested.emit
+        )
+        camera_row.addWidget(self.rotate_left_button)
+        camera_row.addWidget(self.rotate_right_button)
+        camera_row.addWidget(self.zoom_in_button)
+        camera_row.addWidget(self.zoom_out_button)
+        camera_row.addWidget(self.reset_camera_button)
+        camera_hint = QLabel("Arrastrar: rotar · Rueda: zoom", self)
+        camera_hint.setStyleSheet("color: gray;")
+        camera_row.addWidget(camera_hint, 1)
+        layout.addLayout(camera_row)
+
+        opacity_row = QHBoxLayout()
+        opacity_row.setSpacing(4)
+        opacity_row.addWidget(QLabel("Opacidad campo:", self))
+        self.opacity_slider = QSlider(Qt.Orientation.Horizontal, self)
+        self.opacity_slider.setRange(0, 100)
+        self.opacity_slider.setValue(100)
+        self.opacity_label = QLabel("100 %", self)
+        self.opacity_slider.valueChanged.connect(self._on_opacity_changed)
+        opacity_row.addWidget(self.opacity_slider, 1)
+        opacity_row.addWidget(self.opacity_label)
+        self.obstacles_checkbox = QCheckBox("Mostrar obstáculos", self)
+        self.obstacles_checkbox.setChecked(True)
+        self.obstacles_checkbox.toggled.connect(
+            self._on_obstacles_toggled
+        )
+        opacity_row.addWidget(self.obstacles_checkbox)
+        layout.addLayout(opacity_row)
+
+        view_row = QHBoxLayout()
+        view_row.setSpacing(4)
+        view_row.addWidget(QLabel("Vista:", self))
+        self.view_combo = QComboBox(self)
+        for label, value in (
+            ("Vista 3D", "full"),
+            ("Corte XY", "XY"),
+            ("Corte XZ", "XZ"),
+            ("Corte YZ", "YZ"),
+        ):
+            self.view_combo.addItem(label, value)
+        self.view_combo.currentIndexChanged.connect(self._on_view_mode_changed)
+        view_row.addWidget(self.view_combo)
+        self.slice_label = QLabel("Corte: vista 3D", self)
+        view_row.addWidget(self.slice_label)
+        self.slice_slider = QSlider(Qt.Orientation.Horizontal, self)
+        self.slice_slider.setRange(0, 0)
+        self.slice_slider.setEnabled(False)
+        self.slice_slider.valueChanged.connect(self._on_slice_changed)
+        view_row.addWidget(self.slice_slider, 1)
+        layout.addLayout(view_row)
+
+        self.set_available(False)
+
+    # ------------------------------------------------------------- consultas
+    @property
+    def slice_axis(self) -> str | None:
+        return self._slice_axis
+
+    @property
+    def slice_dimension(self) -> int | None:
+        return self._slice_dimension
+
+    def current_view_mode(self) -> str:
+        return str(self.view_combo.currentData() or "full")
+
+    # ------------------------------------------------------------- eventos
+    def _on_opacity_changed(self, value: int) -> None:
+        self.opacity_label.setText(f"{int(value)} %")
+        if self._syncing:
+            return
+        self.opacity_changed.emit(float(value) / 100.0)
+
+    def _on_obstacles_toggled(self, checked: bool) -> None:
+        if self._syncing:
+            return
+        self.obstacles_visibility_changed.emit(bool(checked))
+
+    def _on_view_mode_changed(self, _index: int) -> None:
+        if self._syncing:
+            return
+        self.view_mode_changed.emit(self.current_view_mode())
+
+    def _on_slice_changed(self, value: int) -> None:
+        if self._syncing:
+            return
+        self.slice_index_changed.emit(int(value))
+
+    # ------------------------------------------------------- sincronizacion
+    def set_available(self, available: bool) -> None:
+        """Habilita los controles cuando existe una escena inicializada."""
+        self._available = bool(available)
+        for widget in (
+            self.rotate_left_button,
+            self.rotate_right_button,
+            self.zoom_in_button,
+            self.zoom_out_button,
+            self.reset_camera_button,
+            self.opacity_slider,
+            self.obstacles_checkbox,
+            self.view_combo,
+        ):
+            widget.setEnabled(self._available)
+        self.slice_slider.setEnabled(
+            self._available and self._slice_axis is not None
+        )
+
+    def set_opacity(self, value: float) -> None:
+        percent = max(0, min(100, int(round(float(value) * 100.0))))
+        self._syncing = True
+        try:
+            self.opacity_slider.setValue(percent)
+            self.opacity_label.setText(f"{percent} %")
+        finally:
+            self._syncing = False
+
+    def set_obstacles_visible(self, visible: bool) -> None:
+        self._syncing = True
+        try:
+            self.obstacles_checkbox.setChecked(bool(visible))
+        finally:
+            self._syncing = False
+
+    def set_view_mode(self, mode: str) -> None:
+        index = self.view_combo.findData(str(mode))
+        if index < 0:
+            index = 0
+        self._syncing = True
+        try:
+            self.view_combo.setCurrentIndex(index)
+        finally:
+            self._syncing = False
+
+    def configure_slice(
+        self,
+        axis: str | None,
+        dimension: int | None,
+        index: int | None,
+    ) -> None:
+        """Adapta rango y posición del slider a la dimensión del eje normal."""
+        self._syncing = True
+        try:
+            if axis is None or dimension is None:
+                self._slice_axis = None
+                self._slice_dimension = None
+                self.slice_slider.setRange(0, 0)
+                self.slice_slider.setValue(0)
+                self.slice_slider.setEnabled(False)
+                self.slice_label.setText("Corte: vista 3D")
+                return
+            axis_text = str(axis).upper()
+            dim = max(1, int(dimension))
+            position = 0 if index is None else int(index)
+            position = max(0, min(dim - 1, position))
+            self._slice_axis = axis_text
+            self._slice_dimension = dim
+            self.slice_slider.setRange(0, dim - 1)
+            self.slice_slider.setValue(position)
+            self.slice_slider.setEnabled(self._available)
+            normal = {"XY": "Z", "XZ": "Y", "YZ": "X"}[axis_text]
+            self.slice_label.setText(
+                f"Corte {axis_text} · índice {normal}: {position} / {dim - 1}"
+            )
+        finally:
+            self._syncing = False
+
+    def update_slice_label(self, axis: str, index: int, dimension: int) -> None:
+        """Actualiza solo el texto del corte sin realimentar señales."""
+        normal = {"XY": "Z", "XZ": "Y", "YZ": "X"}[axis.upper()]
+        self.slice_label.setText(
+            f"Corte {axis.upper()} · índice {normal}: {index} / {dimension - 1}"
         )

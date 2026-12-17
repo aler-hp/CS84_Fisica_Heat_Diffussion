@@ -1,9 +1,9 @@
-"""GUI interactiva de configuracion e inicializacion (I4 V0.5).
+"""GUI interactiva de configuracion y visualizacion 3D (I4 V0.6).
 
-PySide6 es una dependencia opcional: importar este paquete o
-``experimentation`` no la requiere. ``launch`` importa la interfaz grafica de
-forma diferida y devuelve un codigo de salida con un mensaje claro si falta
-PySide6.
+PySide6, PyVista y PyVistaQt son dependencias opcionales: importar este
+paquete o ``experimentation`` no las requiere. ``launch`` importa la interfaz
+grafica y el visor de forma diferida y devuelve un codigo de salida con un
+mensaje claro si falta PySide6.
 """
 
 from __future__ import annotations

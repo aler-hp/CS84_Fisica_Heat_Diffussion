@@ -1,9 +1,9 @@
-"""Ventana principal de la GUI interactiva de I4 (V0.5, PySide6).
+"""Ventana principal de la GUI interactiva de I4 (V0.6, PySide6 + PyVistaQt).
 
 Estructura en tres regiones redimensionables mediante ``QSplitter``:
 - panel izquierdo: controles de configuracion;
-- panel central: espacio reservado para la visualizacion 3D futura
-  (PyVista/PyVistaQt);
+- panel central: visor tridimensional PyVista/PyVistaQt con controles de
+  camara, opacidad, obstaculos y cortes XY/XZ/YZ;
 - panel inferior: estado de la sesion, validaciones y mensajes.
 
 La ventana solo orquesta widgets y eventos: toda la configuracion, validacion
@@ -65,7 +65,7 @@ class MainWindow(QMainWindow):
         self.controller.add_listener(self._listener)
 
         self.setWindowTitle(
-            "Difusión térmica 3D — Configuración e inicialización"
+            "Difusión térmica 3D — Configuración y visualización"
         )
         self._build_ui()
         self._build_menu()
@@ -77,6 +77,13 @@ class MainWindow(QMainWindow):
             "Ajuste los parámetros y use «Preparar simulación»."
         )
         self._log_dependency_state()
+        if self.visualization_panel is None:
+            self.append_message(
+                "Visualización 3D no disponible: "
+                f"{self._visualization_error}. Instale las dependencias "
+                "opcionales con: python -m pip install -e \".[gui]\"",
+                level="warning",
+            )
 
     # ------------------------------------------------------------------- UI
     def _build_ui(self) -> None:
@@ -100,21 +107,35 @@ class MainWindow(QMainWindow):
         self.config_scroll = left_scroll
         self.horizontal_splitter.addWidget(left_scroll)
 
-        # Panel central: espacio reservado para PyVista/PyVistaQt.
-        self.visualization_placeholder = QFrame(self.horizontal_splitter)
-        self.visualization_placeholder.setObjectName("visualizationPlaceholder")
-        self.visualization_placeholder.setFrameShape(QFrame.Shape.StyledPanel)
-        placeholder_layout = QVBoxLayout(self.visualization_placeholder)
-        placeholder_label = QLabel(
-            "Espacio reservado para la visualización tridimensional\n"
-            "(PyVista / PyVistaQt se integrará en una iteración posterior)",
-            self.visualization_placeholder,
-        )
-        placeholder_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        placeholder_label.setWordWrap(True)
-        placeholder_label.setStyleSheet("color: gray;")
-        placeholder_layout.addWidget(placeholder_label, 1)
-        self.horizontal_splitter.addWidget(self.visualization_placeholder)
+        # Panel central: visor tridimensional PyVista/PyVistaQt.
+        self.visualization_panel = None
+        self.visualization_fallback: QFrame | None = None
+        self._visualization_error = ""
+        try:
+            from .visualization import VisualizationPanel
+
+            self.visualization_panel = VisualizationPanel(
+                self.horizontal_splitter
+            )
+            central_widget: QWidget = self.visualization_panel
+        except ImportError as exc:
+            self._visualization_error = str(exc)
+            self.visualization_fallback = QFrame(self.horizontal_splitter)
+            self.visualization_fallback.setObjectName("visualizationFallback")
+            self.visualization_fallback.setFrameShape(QFrame.Shape.StyledPanel)
+            fallback_layout = QVBoxLayout(self.visualization_fallback)
+            fallback_label = QLabel(
+                "Visualización 3D no disponible: faltan PyVista/PyVistaQt.\n"
+                "Instale las dependencias opcionales con "
+                "python -m pip install -e \".[gui]\"",
+                self.visualization_fallback,
+            )
+            fallback_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            fallback_label.setWordWrap(True)
+            fallback_label.setStyleSheet("color: gray;")
+            fallback_layout.addWidget(fallback_label, 1)
+            central_widget = self.visualization_fallback
+        self.horizontal_splitter.addWidget(central_widget)
         self.horizontal_splitter.setStretchFactor(0, 0)
         self.horizontal_splitter.setStretchFactor(1, 1)
         self.horizontal_splitter.setSizes([360, 760])
@@ -305,6 +326,35 @@ class MainWindow(QMainWindow):
         """Mascara de obstaculos de la sesion preparada o ``None``."""
         return self.controller.get_obstacle_mask()
 
+    # ------------------------------------------------------- visualizacion
+    def _initialize_visualization(self) -> None:
+        if self.visualization_panel is None:
+            return
+        temperature = self.controller.get_initial_temperature()
+        mask = self.controller.get_obstacle_mask()
+        grid = self.controller.grid_summary()
+        dx = grid.get("dx")
+        if temperature is None or mask is None or dx is None:
+            return
+        try:
+            self.visualization_panel.initialize_field(temperature, mask, dx)
+        except Exception as exc:  # noqa: BLE001 - se informa en la GUI
+            self.append_message(
+                f"No se pudo inicializar la visualización 3D: {exc}",
+                level="error",
+            )
+            return
+        self.append_message(
+            "Visualización 3D actualizada con el campo térmico inicial.",
+            level="success",
+        )
+
+    def _mark_visualization_outdated(self) -> None:
+        if self.visualization_panel is None:
+            return
+        if self.visualization_panel.viewer.is_initialized:
+            self.visualization_panel.set_outdated(True)
+
     # ----------------------------------------------------- refresco de vista
     def _refresh_from_config(self) -> None:
         self.config_panel.sync_from_config(self.controller.config)
@@ -430,6 +480,7 @@ class MainWindow(QMainWindow):
     def _on_controller_event(self, event: str, payload: dict[str, Any]) -> None:
         if event == "config_changed":
             self._refresh_from_config()
+            self._mark_visualization_outdated()
             if payload.get("invalidated_session"):
                 self.append_message(
                     "Sesión invalidada: la configuración cambió. "
@@ -439,6 +490,7 @@ class MainWindow(QMainWindow):
             return
         if event == "config_loaded":
             self._refresh_from_config()
+            self._mark_visualization_outdated()
             self.validation_label.setText("Validación: sin validar")
             self.append_message(
                 f"Configuración cargada desde {payload.get('path', '')}."
@@ -458,6 +510,7 @@ class MainWindow(QMainWindow):
             return
         if event == "config_reset":
             self._refresh_from_config()
+            self._mark_visualization_outdated()
             self.validation_label.setText("Validación: sin validar")
             self.append_message(
                 "Configuración restablecida a los valores predeterminados "
@@ -493,12 +546,19 @@ class MainWindow(QMainWindow):
                 self._format_session_info(info), level="success"
             )
             self.statusBar().showMessage("Sesión preparada (t = 0)")
+            self._initialize_visualization()
             return
         if event == "session_invalidated":
             self._update_status()
+            self._mark_visualization_outdated()
             self.append_message("Sesión invalidada.", level="warning")
 
     # --------------------------------------------------------------- cierre
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - API Qt
         self.controller.remove_listener(self._listener)
+        if self.visualization_panel is not None:
+            try:
+                self.visualization_panel.close()
+            except Exception:  # noqa: BLE001 - cierre defensivo
+                pass
         super().closeEvent(event)

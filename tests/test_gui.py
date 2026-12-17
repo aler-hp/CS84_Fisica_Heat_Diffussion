@@ -408,7 +408,7 @@ def test_window_opens_closes_and_has_three_resizable_regions(window_factory, qap
     window.show()
     qapp.processEvents()
 
-    from PySide6.QtWidgets import QFrame, QLabel, QPlainTextEdit, QSplitter
+    from PySide6.QtWidgets import QPlainTextEdit, QSplitter
 
     assert window.isVisible()
     assert "Difusión térmica" in window.windowTitle()
@@ -417,9 +417,11 @@ def test_window_opens_closes_and_has_three_resizable_regions(window_factory, qap
     assert window.horizontal_splitter.count() == 2
     assert window.vertical_splitter.count() == 2
     assert window.config_panel is not None
-    assert isinstance(window.visualization_placeholder, QFrame)
-    placeholder_labels = window.visualization_placeholder.findChildren(QLabel)
-    assert any("PyVista" in label.text() for label in placeholder_labels)
+    if window.visualization_panel is not None:
+        assert hasattr(window.visualization_panel, "viewer")
+        assert hasattr(window.visualization_panel, "controls")
+    else:
+        assert window.visualization_fallback is not None
     assert isinstance(window.messages_view, QPlainTextEdit)
     assert window.messages_view.isReadOnly()
     # Menu de archivo con cargar, guardar y restablecer.
