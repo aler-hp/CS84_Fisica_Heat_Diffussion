@@ -55,6 +55,38 @@ reutilizado en `src/simulation/simulator.py`.
 
 Especificación completa: [`contracts/model_spec.md`](contracts/model_spec.md).
 
+### Núcleo de la simulación
+
+El núcleo físico del programa está formado por tres módulos de
+`src/simulation/`; con ellos queda determinado cómo evoluciona el campo
+térmico:
+
+| Archivo | Responsabilidad en el núcleo |
+|---|---|
+| `initial_conditions.py` | Construye `T(0)` con `central_hot_region()` (ambiente + región caliente cúbica centrada) y `uniform_field()`. |
+| `obstacles.py` | Construye la máscara booleana de obstáculos con `generate_obstacles()` (`random`, `ordered`, `grouped`, semillas reproducibles) y respeta `protected_region`. |
+| `simulator.py` | Evoluciona el autómata: `update_temperature()` aplica un paso síncrono con seis vecinos, fronteras adiabáticas, obstáculos aislantes y fuente de temperatura fija opcional; `HeatSimulator` mantiene el estado y `from_config()`, `step()`, getters y `reset()`. |
+
+```text
+initial_conditions.py  →  T(0)
+obstacles.py           →  máscara de obstáculos
+simulator.py           →  T(1), T(2), ..., T(n)  (update_temperature / step)
+```
+
+Con esos tres módulos y una configuración concreta (`domain`, `physics`,
+`simulation`, `initial_conditions`, `obstacles`) se puede reproducir el
+comportamiento físico del autómata. Los parámetros `maintain_hot_temperature`
+activan en `simulator.py` una fuente térmica fija opcional.
+
+Para entender **los resultados reportados** (series temporales, homogenización,
+difusividad efectiva, snapshots y resúmenes) hay que añadir
+`src/metrics/` (`spatial.py`, `temporal.py`, `tracker.py`) para calcular las
+métricas y `src/experimentation/session.py` para decidir cada cuántos pasos se
+registran, cuándo se detiene la simulación y cómo se ensamblan los resultados.
+La validación (`src/validation/`), la orquestación por lotes/CLI/exportación
+(`runner.py`, `exporter.py`, `preflight.py`) y la GUI/visualización
+(`src/gui/`) están fuera del núcleo de evolución.
+
 ## 4. Estructura del repositorio
 
 ```text

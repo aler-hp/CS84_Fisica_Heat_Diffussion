@@ -19,6 +19,31 @@ un campo de temperatura en °C sobre una malla cúbica con fronteras adiabática
 obstáculos perfectamente aislantes, reutilizando y extendiendo el simulador de
 la segunda entrega (`simulacion_difusion.py`).
 
+## Núcleo de la simulación
+
+El núcleo físico del programa son estos tres módulos de `src/simulation/`:
+
+- **`initial_conditions.py`**: define `T(0)` mediante `central_hot_region()` y
+  `uniform_field()`.
+- **`obstacles.py`**: define la máscara de obstáculos con
+  `generate_obstacles()` (`random`, `ordered`, `grouped`, reproducibilidad y
+  `protected_region`).
+- **`simulator.py`**: concentra la evolución del autómata con
+  `update_temperature()` (actualización síncrona, seis vecinos, fronteras
+  adiabáticas, obstáculos aislantes y fuente fija opcional) y `HeatSimulator`
+  (`from_config`, `step`, getters y `reset`).
+
+```text
+initial_conditions.py → T(0)
+obstacles.py          → máscara de obstáculos
+simulator.py          → evolución T(0) → T(1) → ... → T(n)
+```
+
+Estos tres módulos bastan para entender cómo se mueve el calor en el modelo.
+Para interpretar los resultados reportados (métricas, homogenización,
+difusividad efectiva y snapshots) se requieren además `src/metrics/` y
+`src/experimentation/session.py`.
+
 ## Naturaleza del trabajo
 
 Programación científica en Python/NumPy. Se reutiliza el núcleo vectorizado ya
