@@ -50,6 +50,7 @@ results/analysis/*
 
 # Salidas graficas heredadas de la segunda entrega
 *.gif
+!docs/gui_simulation.gif
 cuadricula_3d.png
 temperaturas.png
 evolucion.png

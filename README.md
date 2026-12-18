@@ -1,5 +1,9 @@
 # Heat Diffusion Modular — Simulación de difusión térmica 3D con obstáculos
 
+<p align="center">
+  <img src="docs/gui_simulation.gif" alt="Captura animada de la simulaci?n interactiva en la GUI" width="900">
+</p>
+
 ## 1. Objetivo del proyecto
 
 Simulación modular de difusión térmica mediante autómatas celulares
@@ -79,7 +83,34 @@ lotes/CLI/exportación ([`runner.py`](src/experimentation/runner.py),
 
 Especificación completa: [`contracts/model_spec.md`](contracts/model_spec.md).
 
-## 4. Estructura del repositorio
+## 4. Instalación local
+
+Requisitos: Python 3.10 o superior.
+
+```bash
+python -m venv .venv
+# Windows (PowerShell): .\.venv\Scripts\Activate.ps1
+# Linux/macOS: source .venv/bin/activate
+python -m pip install -e ".[dev]"     # incluye Pytest y Jupyter para notebooks
+# GUI opcional (PySide6 + PyVista + PyVistaQt):
+python -m pip install -e ".[gui]"
+# Alternativa: python -m pip install -e . && python -m pip install -r requirements.txt
+```
+
+PySide6, PyVista y PyVistaQt se mantienen como **dependencias opcionales**
+(`extra` `gui`): instalar o ejecutar el proyecto desde terminal no requiere
+bibliotecas gráficas.
+
+Verificar la instalación:
+
+```bash
+python -c "import simulation, validation, metrics, experimentation, analysis; print('OK')"
+python fixtures/generate_fixtures.py
+python -m pytest
+python app.py
+```
+
+## 5. Estructura del repositorio
 
 ```text
 heat-diffusion/
@@ -111,7 +142,7 @@ heat-diffusion/
 
 Cada paquete de `src/` incluye un `README.md` con su documentación técnica.
 
-## 5. Dependencias entre componentes
+## 6. Dependencias entre componentes
 
 ```mermaid
 flowchart TD
@@ -142,33 +173,6 @@ flowchart TD
 
 No existen dependencias circulares: `analysis` no importa módulos de
 simulación; `simulation` no importa validación, métricas ni visualización.
-
-## 6. Instalación local
-
-Requisitos: Python 3.10 o superior.
-
-```bash
-python -m venv .venv
-# Windows (PowerShell): .\.venv\Scripts\Activate.ps1
-# Linux/macOS: source .venv/bin/activate
-python -m pip install -e ".[dev]"     # incluye Pytest y Jupyter para notebooks
-# GUI opcional (PySide6 + PyVista + PyVistaQt):
-python -m pip install -e ".[gui]"
-# Alternativa: python -m pip install -e . && python -m pip install -r requirements.txt
-```
-
-PySide6, PyVista y PyVistaQt se mantienen como **dependencias opcionales**
-(`extra` `gui`): instalar o ejecutar el proyecto desde terminal no requiere
-bibliotecas gráficas.
-
-Verificar la instalación:
-
-```bash
-python -c "import simulation, validation, metrics, experimentation, analysis; print('OK')"
-python fixtures/generate_fixtures.py
-python -m pytest
-python app.py
-```
 
 ## 7. Ejecución desde Google Colab
 
