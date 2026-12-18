@@ -462,6 +462,43 @@ error: retorna `summary["status"] == "failed"`, `timeseries == []`,
 `snapshots is None` y una clave adicional `"error"` con el detalle. No hay
 sustitución automática por mocks.
 
+## Flujo de experimentación
+
+1. Cargar `configs/experiment_plan.json`.
+2. `configs = expand_experiment_plan(plan)` → 45 configuraciones individuales.
+3. Ejecutar con los componentes reales:
+
+   ```python
+   import json
+   from pathlib import Path
+   from experimentation import expand_experiment_plan, run_experiment_batch, export_results
+
+   plan = json.loads(Path("configs/experiment_plan.json").read_text(encoding="utf-8"))
+   configs = expand_experiment_plan(plan)
+   print(len(configs), len({c["run_id"] for c in configs}))  # 45 45
+
+   results = run_experiment_batch(plan)
+   export_results(results, "results/experiments/real/factorial", origin="experimental")
+   ```
+
+   Para pruebas de infraestructura pueden inyectarse explícitamente los mocks de
+   `fixtures/` como se documenta en [`fixtures/README.md`](../../fixtures/README.md).
+
+4. También puede ejecutarse desde terminal:
+
+   ```bash
+   # Simulación individual
+   python -m experimentation --config configs/baseline.json --output results/baseline
+
+   # Lote oficial (requiere preflight READY)
+   python -m experimentation --plan configs/experiment_plan.json \
+       --output results/official --official
+   ```
+
+5. `export_results` escribe `summary.csv`, `timeseries.csv`,
+   `configurations.json`, `metadata.json` y `snapshots/<run_id>.npz` según
+   [`contracts/output_spec.md`](../../contracts/output_spec.md).
+
 ### Exportación (`exporter.py`)
 
 ```python

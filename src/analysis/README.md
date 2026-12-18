@@ -129,6 +129,37 @@ resultados físicos y no deben usarse en la discusión científica.
   importa `simulation`, `validation`, `metrics` ni `experimentation`.
 - I4 produce los archivos que consume este módulo.
 
+## Flujo de análisis
+
+```python
+from analysis import (
+    calculate_statistics,
+    generate_comparison_plots,
+    generate_comparison_tables,
+    load_results,
+)
+
+# Datos sintéticos de prueba (fixtures):
+data = load_results("fixtures")
+# Datos reales exportados:
+# data = load_results("results/experiments/real/factorial")
+
+summary = data["summary"]
+timeseries = data["timeseries"]
+```
+
+- `summary` tiene una fila por ejecución; `timeseries` una fila por instante
+  registrado. La relación se establece por `run_id`.
+- Las muestras temporales de una misma simulación **no** son repeticiones
+  independientes.
+- Las configuraciones `ordered` son deterministas: una sola ejecución no
+  permite estimar variabilidad estadística.
+- Las columnas faltantes (`homogenization_time`, `effective_diffusivity`, ...)
+  se leen como `NaN` y se excluyen de los cálculos correspondientes.
+- `calculate_statistics`, `generate_comparison_tables` y
+  `generate_comparison_plots` generan estadísticas, tablas y gráficas
+  comparativas a partir de `summary` y `timeseries`.
+
 ## Datos de prueba disponibles
 
 - `fixtures/sample_summary.csv`: 45 ejecuciones sintéticas con todas las
